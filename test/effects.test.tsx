@@ -189,7 +189,7 @@ describe('Weather Effects', () => {
 
     expect(strokeSpy).toHaveBeenCalled();
     expect(drawImageSpy).toHaveBeenCalled();
-    expect(new Set(drawImageSpy.mock.calls.map(([texture]) => texture)).size).toBe(2);
+    expect(new Set(drawImageSpy.mock.calls.map(([texture]) => texture)).size).toBe(3); // flakes, fog, ground haze
     expect(drawImageSpy.mock.invocationCallOrder[0]).toBeLessThan(strokeSpy.mock.invocationCallOrder[0]);
   });
 
@@ -674,20 +674,20 @@ describe('Weather Effects', () => {
     },
   );
 
-  it('retains existing Fog wisps across layer changes and skips zero-density drawing', () => {
+  it('retains existing Fog sheets across layer changes and skips zero-density drawing', () => {
     const { ctx, random, ticker, draw } = createEffectHarness();
     const images = vi.spyOn(ctx, 'drawImage');
     const { rerender } = render(
       <TickerCtx.Provider value={ticker}><Fog layers={1} /></TickerCtx.Provider>,
     );
     act(draw);
-    const firstLayer = [...images.mock.calls];
+    const firstLayer = [...images.mock.calls]; // one sheet, then the ground haze
 
     rerender(<TickerCtx.Provider value={ticker}><Fog layers={3} /></TickerCtx.Provider>);
     images.mockClear();
     act(draw);
-    expect(images).toHaveBeenCalledTimes(9);
-    expect(images.mock.calls.slice(0, 3)).toEqual(firstLayer);
+    expect(images).toHaveBeenCalledTimes(3 + 1);
+    expect(images.mock.calls[0]).toEqual(firstLayer[0]);
 
     rerender(<TickerCtx.Provider value={ticker}><Fog layers={1} /></TickerCtx.Provider>);
     images.mockClear();
@@ -703,7 +703,7 @@ describe('Weather Effects', () => {
     expect(random).not.toHaveBeenCalled();
   });
 
-  it('rescales static Fog wisps on resize without reseeding or regenerating textures', () => {
+  it('rescales static Fog on resize without reseeding or regenerating textures', () => {
     const { ctx, frame, random, ticker, draw } = createEffectHarness();
     const images = vi.spyOn(ctx, 'drawImage');
     render(<TickerCtx.Provider value={ticker}><Fog /></TickerCtx.Provider>);
@@ -717,11 +717,33 @@ describe('Weather Effects', () => {
     act(draw);
     images.mock.calls.forEach((args, i) => {
       expect(args[0]).toBe(original[i][0]);
-      for (const j of [1, 2, 3, 4] as const) expect(args[j]).toBeCloseTo(original[i][j] * 2);
+      expect(args.slice(1, -2)).toEqual(original[i].slice(1, -2));
+      expect(args.slice(-2)).toEqual([frame.width, frame.height]);
     });
     expect(random).not.toHaveBeenCalled();
     expect(ctx.globalAlpha).toBe(1);
   });
+
+  it.each([[1440, 900], [390, 844], [1440, 120]])(
+    'keeps drifting Fog sheets inside the repeating texture at %sx%s', (width, height) => {
+      const { ctx, frame, ticker, draw } = createEffectHarness();
+      Object.assign(frame, { width, height, dt: 0.5 });
+      const images = vi.spyOn(ctx, 'drawImage');
+      for (const x of [-3, 3]) {
+        frame.wind = { x, y: 0 };
+        const { unmount } = render(<TickerCtx.Provider value={ticker}><Fog layers={6} /></TickerCtx.Provider>);
+        for (let i = 0; i < 200; i++) draw();
+        unmount();
+      }
+      for (const args of images.mock.calls as unknown as Array<[HTMLCanvasElement, ...number[]]>) {
+        if (args.length === 5) continue; // ground haze
+        const [texture, sx, sy, sw, sh] = args;
+        expect(Math.min(sx, sy)).toBeGreaterThanOrEqual(0);
+        expect(sx + sw).toBeLessThanOrEqual(texture.width);
+        expect(sy + sh).toBeLessThanOrEqual(texture.height);
+      }
+    },
+  );
 
   it('controls Snow sprite rotation independently from sideways wobble and respects rotationSpeed', async () => {
     const { ctx, frame, random, ticker, draw } = createEffectHarness(4);

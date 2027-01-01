@@ -286,7 +286,7 @@ describe('Opt-in scene transitions', () => {
     rerender(scene(1));
     await act(async () => { await Promise.resolve(); });
     expect(strokes).toHaveBeenCalledTimes(150 * 3);
-    expect(images).toHaveBeenCalledTimes(153);
+    expect(images).toHaveBeenCalledTimes(150 + 2);
     expect(scheduler.pendingCount).toBe(0);
   });
 
@@ -310,7 +310,7 @@ describe('Opt-in scene transitions', () => {
     rerender(scene(0));
     act(() => { scheduler.step(100); });
     expect(strokes).toHaveBeenCalledTimes(150 * 3);
-    expect(images).toHaveBeenCalledTimes(153);
+    expect(images).toHaveBeenCalledTimes(150 + 2);
     expect(scheduler.pendingCount).toBe(1);
     act(() => { scheduler.step(200); scheduler.step(300); });
     strokes.mockClear();

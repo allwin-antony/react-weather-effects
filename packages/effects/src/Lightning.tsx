@@ -6,6 +6,7 @@ import {
   type TickerContext,
   TickerCtx,
 } from '@react-weather-effects/core';
+import { createTintedSurface, type Surface } from './surface';
 import { useLayeredDraw } from './useLayeredDraw';
 
 export type LightningFrequency = 'rare' | 'occasional' | 'frequent' | number;
@@ -21,13 +22,13 @@ export interface LightningProps {
   frequency?: LightningFrequency;
 
   /**
-   * Main bolt stroke color (hex, rgb, rgba, or CSS color string).
-   * Defaults to 'rgba(230, 240, 255, 0.95)'.
+   * Glow color around the white bolt core (hex, rgb, rgba, or CSS color string).
+   * Defaults to 'rgba(150, 180, 255, 0.95)'.
    */
   color?: string;
 
   /**
-   * Brightness multiplier for the bolt (and screen flash if enabled).
+   * Brightness multiplier for the bolt, its sky glow (and screen flash if enabled).
    * Negative or non-finite values are treated as 0.
    * Defaults to 1.
    */
@@ -63,7 +64,8 @@ export interface LightningProps {
 
   /**
    * Reduced motion preference override ('auto' | boolean).
-   * When true or when 'auto' matches OS prefers-reduced-motion, screen flashes are suppressed.
+   * When true or when 'auto' matches OS prefers-reduced-motion, screen flashes and the sky glow are
+   * suppressed, and each strike is a single fade instead of a flicker.
    * Defaults to 'auto'.
    */
   reducedMotion?: 'auto' | boolean;
@@ -84,23 +86,20 @@ interface LightningSettings {
   reducedMotion: 'auto' | boolean;
 }
 
-interface Segment {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  widthRatio: number;
-}
-
 interface PathPoint {
   x: number;
   y: number;
 }
 
+/** Polylines by generation: the main bolt, its branches, then their forks. */
+type Bolt = PathPoint[][][];
+
 interface ActiveBolt {
-  segments: Segment[];
-  duration: number; // in seconds
+  paths: Bolt;
+  strokes: number[]; // start times of the return strokes, in seconds
   elapsed: number; // in seconds
+  /** False when another strike on this canvas already flickered recently. */
+  flickers: boolean;
   hasFlash: boolean;
 }
 
@@ -109,6 +108,12 @@ const MIN_FLASH_INTERVAL = 2.0;
 
 // Simulation timestamps per canvas; weak keys retain cooldowns without retaining unmounted canvases.
 const lastFlashTimes = /* @__PURE__ */ new WeakMap<TickerContext, number>();
+
+/** How long a strike stays visible, in seconds. */
+const STRIKE_DURATION = 0.45;
+
+// Flickers share a cooldown per canvas too, so overlapping effects stay at three pulses a second.
+const lastFlickerTimes = /* @__PURE__ */ new WeakMap<TickerContext, number>();
 
 /** Minimum interval in seconds between any two consecutive lightning strikes */
 const MIN_STRIKE_INTERVAL = 2.0;
@@ -177,8 +182,8 @@ function subdivide(
     y: midY + ny * offset,
   };
 
-  subdivide(p1, displacedMid, depth - 1, displacementScale * 0.65, random, pointsOut);
-  subdivide(displacedMid, p2, depth - 1, displacementScale * 0.65, random, pointsOut);
+  subdivide(p1, displacedMid, depth - 1, displacementScale * 0.97, random, pointsOut);
+  subdivide(displacedMid, p2, depth - 1, displacementScale * 0.97, random, pointsOut);
 }
 
 function generateBolt(
@@ -186,159 +191,112 @@ function generateBolt(
   height: number,
   random: () => number,
   quality: 'low' | 'medium' | 'high',
-): Segment[] {
-  const segments: Segment[] = [];
+): Bolt {
   const safeWidth = Math.max(width, 1);
   const safeHeight = Math.max(height, 1);
+  const depth = quality === 'low' ? 5 : quality === 'high' ? 8 : 7;
+  const branches = quality === 'low' ? [3, 1] : quality === 'high' ? [9, 2] : [7, 2];
+  const bolt: Bolt = [[], [], []];
 
-  // Origin point near the top of the canvas
-  const startX = safeWidth * (0.2 + 0.6 * random());
-  const startY = 0;
+  const grow = (from: PathPoint, to: PathPoint, generation: number) => {
+    const points = [from];
+    subdivide(from, to, depth - generation * 2, 0.42, random, points);
+    bolt[generation].push(points);
 
-  // Termination point in the lower region of canvas
-  const endX = startX + (random() - 0.5) * (safeWidth * 0.4);
-  const endY = safeHeight * (0.8 + 0.2 * random());
-
-  const maxDepth = quality === 'low' ? 3 : quality === 'high' ? 5 : 4;
-  const maxBranches = quality === 'low' ? 1 : quality === 'high' ? 3 : 2;
-
-  const trunkPoints: PathPoint[] = [{ x: startX, y: startY }];
-  subdivide(
-    { x: startX, y: startY },
-    { x: endX, y: endY },
-    maxDepth,
-    0.45,
-    random,
-    trunkPoints,
-  );
-
-  for (let i = 0; i < trunkPoints.length - 1; i++) {
-    segments.push({
-      x1: trunkPoints[i].x,
-      y1: trunkPoints[i].y,
-      x2: trunkPoints[i + 1].x,
-      y2: trunkPoints[i + 1].y,
-      widthRatio: 1.0,
-    });
-  }
-
-  // Procedural branching along trunk
-  if (trunkPoints.length > 4 && maxBranches > 0) {
-    const minIdx = Math.floor(trunkPoints.length * 0.2);
-    const maxIdx = Math.floor(trunkPoints.length * 0.7);
-    const range = Math.max(1, maxIdx - minIdx);
-
-    const numBranches = Math.min(maxBranches, 1 + Math.floor(random() * maxBranches));
-    for (let b = 0; b < numBranches; b++) {
-      const idx = minIdx + Math.floor(random() * range);
-      const origin = trunkPoints[idx];
-      const nextPoint = trunkPoints[Math.min(idx + 1, trunkPoints.length - 1)];
-
-      const segDx = nextPoint.x - origin.x;
-      const segDy = nextPoint.y - origin.y;
-      const angle = Math.atan2(segDy, segDx);
-
-      // Branch off at 25° - 45°
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    for (let i = 0; i < (branches[generation] ?? 0); i++) {
+      const origin = points[Math.floor((0.08 + random() * 0.75) * points.length)];
       const side = random() < 0.5 ? -1 : 1;
-      const branchAngle = angle + side * (0.4 + 0.4 * random());
-      const branchLength = safeHeight * 0.25 * (0.5 + 0.5 * random());
-
-      const branchEnd: PathPoint = {
+      const branchAngle = angle + side * (0.35 + random() * 0.6);
+      const branchLength = length * (0.12 + random() * 0.26);
+      grow(origin, {
         x: origin.x + Math.cos(branchAngle) * branchLength,
-        y: origin.y + Math.sin(branchAngle) * branchLength,
-      };
-
-      const branchPoints: PathPoint[] = [origin];
-      subdivide(origin, branchEnd, Math.max(1, maxDepth - 2), 0.35, random, branchPoints);
-
-      for (let j = 0; j < branchPoints.length - 1; j++) {
-        segments.push({
-          x1: branchPoints[j].x,
-          y1: branchPoints[j].y,
-          x2: branchPoints[j + 1].x,
-          y2: branchPoints[j + 1].y,
-          widthRatio: 0.5,
-        });
-      }
+        y: Math.min(safeHeight, origin.y + Math.sin(branchAngle) * branchLength),
+      }, generation + 1);
     }
-  }
+  };
 
-  return segments;
+  // From the top of the canvas down to the ground.
+  const startX = safeWidth * (0.2 + 0.6 * random());
+  const endX = startX + (random() - 0.5) * (safeWidth * 0.4);
+  grow({ x: startX, y: 0 }, { x: endX, y: safeHeight }, 0);
+  return bolt;
 }
 
-function strokeSegments(
-  ctx: CanvasRenderingContext2D,
-  segments: Segment[],
-  isTrunk: boolean,
-): void {
+/** Brightness of a strike: each return stroke relights the channel, then it fades. */
+function strikeAlpha(elapsed: number, strokes: number[]): number {
+  let alpha = 0;
+  for (let i = 0; i < strokes.length; i++) {
+    const age = elapsed - strokes[i];
+    if (age < 0) break;
+    const last = i === strokes.length - 1;
+    alpha = Math.max(alpha, (i === 0 ? 1 : 0.85) * Math.exp(-age / (last ? 0.1 : 0.035)));
+  }
+  // Reach zero by the end instead of cutting off the tail.
+  return alpha * Math.min(1, (STRIKE_DURATION - elapsed) / 0.1);
+}
+
+/** Line width and opacity of each glow pass, widest first; faint strokes replace slow shadow blurs. */
+const GLOW_PASSES = [[26, 0.035], [14, 0.06], [7, 0.12], [3.2, 0.3]];
+/** Width of each generation relative to the main bolt. */
+const GENERATION_WIDTHS = [1, 0.36, 0.13];
+
+function strokePaths(ctx: CanvasRenderingContext2D, paths: PathPoint[][]): void {
   ctx.beginPath();
-  for (let i = 0; i < segments.length; i++) {
-    if ((segments[i].widthRatio >= 1) === isTrunk) {
-      ctx.moveTo(segments[i].x1, segments[i].y1);
-      ctx.lineTo(segments[i].x2, segments[i].y2);
-    }
+  for (const points of paths) {
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
   }
   ctx.stroke();
 }
 
 function drawBolt(
   ctx: CanvasRenderingContext2D,
-  segments: Segment[],
+  bolt: Bolt,
+  skyGlow: Surface | null,
   color: string,
   alpha: number,
-  brightness: number,
+  height: number,
   quality: 'low' | 'medium' | 'high',
 ): void {
-  if (segments.length === 0 || alpha <= 0) return;
+  if (alpha <= 0) return;
 
-  const qf = quality === 'low' ? 0.75 : quality === 'high' ? 1.2 : 1;
-  const effectiveAlpha = Math.min(1, Math.max(0, alpha * brightness));
-  if (effectiveAlpha <= 0) return;
+  const scale = Math.max(0.5, Math.min(1.3, height / 560));
 
   ctx.save();
   try {
+    ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Pass 1: Wide atmospheric glow (skipped on low quality for perf)
-    if (quality !== 'low') {
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 35 * qf;
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = effectiveAlpha * 0.12;
-      ctx.lineWidth = 12 * qf;
-      strokeSegments(ctx, segments, true);
-      ctx.lineWidth = 6 * qf;
-      strokeSegments(ctx, segments, false);
+    if (skyGlow) {
+      // Light the sky around the point where the bolt leaves the cloud.
+      const { x } = bolt[0][0][0];
+      const radius = height * 0.8;
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.drawImage(skyGlow, x - radius, height * 0.07 - radius, radius * 2, radius * 2);
     }
 
-    // Pass 2: Medium colored glow
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 15 * qf;
     ctx.strokeStyle = color;
-    ctx.globalAlpha = effectiveAlpha * 0.35;
-    ctx.lineWidth = 5 * qf;
-    strokeSegments(ctx, segments, true);
-    ctx.lineWidth = 2.5 * qf;
-    strokeSegments(ctx, segments, false);
+    for (let pass = quality === 'low' ? 2 : 0; pass < GLOW_PASSES.length; pass++) {
+      const [width, opacity] = GLOW_PASSES[pass];
+      bolt.forEach((paths, generation) => {
+        const ratio = GENERATION_WIDTHS[generation];
+        ctx.globalAlpha = alpha * opacity * Math.sqrt(ratio);
+        ctx.lineWidth = (width * ratio + 0.3) * scale;
+        strokePaths(ctx, paths);
+      });
+    }
 
-    // Pass 3: Bright white inner glow
-    ctx.shadowColor = '#ffffff';
-    ctx.shadowBlur = 8 * qf;
+    // Hot white core
     ctx.strokeStyle = '#ffffff';
-    ctx.globalAlpha = effectiveAlpha * 0.75;
-    ctx.lineWidth = 2.5 * qf;
-    strokeSegments(ctx, segments, true);
-    ctx.lineWidth = 1.2 * qf;
-    strokeSegments(ctx, segments, false);
-
-    // Pass 4: Hot white core
-    ctx.shadowBlur = 3 * qf;
-    ctx.globalAlpha = effectiveAlpha;
-    ctx.lineWidth = 1.2 * qf;
-    strokeSegments(ctx, segments, true);
-    ctx.lineWidth = 0.6 * qf;
-    strokeSegments(ctx, segments, false);
+    bolt.forEach((paths, generation) => {
+      const ratio = GENERATION_WIDTHS[generation];
+      ctx.globalAlpha = alpha * Math.min(1, ratio * 1.6);
+      ctx.lineWidth = Math.max(0.5, 2.1 * ratio * scale);
+      strokePaths(ctx, paths);
+    });
   } finally {
     ctx.restore();
   }
@@ -373,7 +331,7 @@ function drawScreenFlash(
 
 export function Lightning({
   frequency = 'occasional',
-  color = 'rgba(230, 240, 255, 0.95)',
+  color = 'rgba(150, 180, 255, 0.95)',
   brightness = 1,
   flashIntensity = 0.3,
   flash = false,
@@ -404,6 +362,19 @@ export function Lightning({
     screenFlash,
     reducedMotion,
   });
+
+  const skyGlowRef = useRef<Surface | null>(null);
+  useEffect(() => {
+    skyGlowRef.current = createTintedSurface(128, 128, color, (ctx) => {
+      const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gradient.addColorStop(0, '#fff');
+      gradient.addColorStop(0.5, 'rgba(255, 255, 255, 0.4)');
+      gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 128, 128);
+    });
+    ticker.invalidate();
+  }, [ticker, color]);
 
   const seededRandomRef = useRef<(() => number) | null>(null);
   const osReducedMotionRef = useRef(true);
@@ -474,7 +445,7 @@ export function Lightning({
       if (!activeBolt) {
         if (state.isAnimating) countdown -= state.dt;
         if (countdown <= 0) {
-          const segments = generateBolt(
+          const paths = generateBolt(
             state.width,
             state.height,
             rnd,
@@ -490,39 +461,37 @@ export function Lightning({
             lastFlashTimes.set(ticker, state.timestamp);
           }
 
-          activeBolt = {
-            segments,
-            duration: 0.22,
-            elapsed: state.isAnimating ? 0 : 0.05,
-            hasFlash: shouldFlash,
-          };
+          // Two or three strokes, 60 to 90 ms apart.
+          const strokes = [0, 0.06 + rnd() * 0.03];
+          const third = strokes[1] + 0.06 + rnd() * 0.03;
+          if (rnd() < 0.5) strokes.push(third);
+
+          const flickers = state.timestamp - (lastFlickerTimes.get(ticker) ?? -Infinity)
+            >= MIN_STRIKE_INTERVAL * 1000;
+          if (flickers) lastFlickerTimes.set(ticker, state.timestamp);
+
+          activeBolt = { paths, strokes, elapsed: 0, flickers, hasFlash: shouldFlash };
         }
       }
 
       if (activeBolt) {
         if (state.isAnimating) activeBolt.elapsed += state.dt;
-        const progress = activeBolt.elapsed / activeBolt.duration;
 
-        if (progress >= 1) {
+        if (activeBolt.elapsed >= STRIKE_DURATION) {
           activeBolt = null;
           countdown = calculateNextInterval(settings.frequency, rnd);
         } else {
-          // Instant sharp onset at t=0, secondary flicker (12-35%), smooth decay (35-100%)
-          let alpha = 0;
-          if (progress < 0.12) {
-            alpha = 1.0;
-          } else if (progress < 0.35) {
-            alpha = 0.6 + 0.35 * Math.sin(((progress - 0.12) / 0.23) * Math.PI);
-          } else {
-            alpha = Math.max(0, 1 - (progress - 0.35) / 0.65);
-          }
+          const steady = reduced || !activeBolt.flickers;
+          const alpha = strikeAlpha(activeBolt.elapsed, steady ? [0] : activeBolt.strokes);
 
           drawBolt(
             state.ctx,
-            activeBolt.segments,
+            activeBolt.paths,
+            // A still picture cannot flash, so it keeps its glow under reduced motion.
+            steady && state.isAnimating ? null : skyGlowRef.current,
             settings.color,
-            alpha,
-            settings.brightness,
+            Math.min(1, alpha * settings.brightness),
+            state.height,
             state.budget.quality,
           );
 

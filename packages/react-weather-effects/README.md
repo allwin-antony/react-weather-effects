@@ -115,8 +115,8 @@ By default, `<WeatherCanvas>` runs in `mode="fullscreen"`, covering the viewport
 - **Snow Artwork:** Use built-in flakes or cached custom sprites, with size, wobble, rotation, and spinning-speed controls.
 - **Settling Snow:** Let snow land and pile up on your own elements, such as a chat box, with `settleOn`.
 - **Colliding Rain:** Let rain splash off your own elements, run around their edges, and drip from the bottom, with `collideWith`.
-- **Layered Fog:** Configure density, drift speed, color, and up to six layers of cached atmospheric textures.
-- **Procedural Lightning:** Seeded, branching bolts with frequency, color, and brightness controls; full-canvas flashes are opt-in and rate-limited.
+- **Layered Fog:** Configure density, drift speed, color, and up to six drifting layers of wispy noise, thicker near the ground.
+- **Procedural Lightning:** Seeded, forking bolts that flicker and light the sky, with frequency, color, and brightness controls; full-canvas flashes are opt-in and rate-limited.
 - **Shared Wind:** Drive rain and snow horizontally and vertically, and fog horizontally, through `WeatherCanvas.wind`.
 - **Scene Presets:** Start with `drizzle`, `rainstorm`, `snowfall`, `blizzard`, `mist`, `thunderstorm`, or `heatwave`, or customize their typed configuration objects. Render one with `<Weather preset="rainstorm" />`.
 - **Smooth Scene Changes:** Opt into particle-preserving intensity and density fades with `transitionDuration`.
@@ -217,7 +217,7 @@ export function TransitioningScene({ scene }: { scene: 'rain' | 'snow' | 'clear'
 ```
 
 - The default is `0`, preserving instant updates. Initial mounting and unmounting are also immediate.
-- Rain and snow fade added or removed particles without resetting the pool. Retained particles stay visible and continue moving; fog keeps its existing wisps and texture.
+- Rain and snow fade added or removed particles without resetting the pool. Retained particles stay visible and continue moving; fog keeps its existing layers and texture.
 - Changing the target mid-fade continues from the current visibility. Negative or non-finite durations are treated as `0`.
 - Fades use the shared simulation clock, so hidden/offscreen time does not advance them. Static and paused presentations apply the latest settings immediately without animating.
 - Only rain/snow `intensity` and fog `density` are transitioned. Other props, including rain's existing velocity smoothing, retain their current behavior.
@@ -505,13 +505,13 @@ Use nonnegative speed multipliers for the usual falling and drifting behavior. S
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `frequency` | `'rare' \| 'occasional' \| 'frequent' \| number` | `'occasional'` | Preset or numeric strike frequency. Nonpositive or non-finite numbers disable strikes. |
-| `color` | `string` | `'rgba(230, 240, 255, 0.95)'` | CSS color for the procedural bolt's glow and core. |
+| `color` | `string` | `'rgba(150, 180, 255, 0.95)'` | CSS color of the glow around the bolt and in the sky. The bolt's core is white. |
 | `brightness` | `number` | `1` | Bolt and flash brightness multiplier. Negative or non-finite values become `0`. |
 | `flash` | `boolean` | `false` | Explicit opt-in for full-canvas illumination. Alias: `screenFlash`. |
 | `flashIntensity` | `number` | `0.3` | Illumination intensity, clamped to `0..1`. Non-finite values become `0`; rendered opacity is capped at `0.6`. |
 | `seed` | `string \| number` | Canvas PRNG | Optional effect-local seed for geometry and timing, independent of other effects' random consumption. |
 | `layer` | `number` | `200` | Draw order within the canvas; lower values draw first. See [Layer order](#layer-order). |
-| `reducedMotion` | `'auto' \| boolean` | `'auto'` | Suppress flashes when `true`, or follow the system preference with `'auto'`. `false` overrides the system preference, but never enables flashes in a static or paused canvas. |
+| `reducedMotion` | `'auto' \| boolean` | `'auto'` | Suppress flashes, flicker, and the sky glow when `true`, or follow the system preference with `'auto'`. `false` overrides the system preference, but never enables flashes in a static or paused canvas. |
 
 The first draw seeds a bolt immediately. Presets use approximately `12s`, `6s`, and `3s` waits between bolts, with seeded ±20% jitter and a `2s` minimum wait. Positive numeric values up to `1` map from slow to fast; values above `1` specify an approximate strikes-per-minute rate, subject to the minimum wait and bolt duration. Visual prop changes do not reset the random sequence.
 
@@ -581,7 +581,7 @@ Each `WeatherCanvas` owns its rendering budget:
 
 Particle counts follow the canvas size, so a scene looks similarly dense on a phone and a desktop. The limit scales with the square root of the canvas area, up to 1.5 times the table value, with a minimum of 25. For example, medium quality allows 150 particles on a 390×844 phone and 450 on a 2560×1440 display.
 
-The particle cap is **per effect instance**, not a whole-scene limit. For example, medium quality with `Snow intensity={0.5}` draws 150 flakes at 1440×900. A second identical `Snow` instance can draw another 150. Fog uses a bounded layer count and cached textures instead of this particle count. New lightning bolts use the current quality's subdivision depth (`3`, `4`, or `5`) and at most `1`, `2`, or `3` branches.
+The particle cap is **per effect instance**, not a whole-scene limit. For example, medium quality with `Snow intensity={0.5}` draws 150 flakes at 1440×900. A second identical `Snow` instance can draw another 150. Fog uses a bounded layer count and cached textures instead of this particle count. New lightning bolts have `32`, `128`, or `256` segments in the main channel and `3`, `7`, or `9` branches, by quality; branches fork again.
 
 The `dpr` prop is a numeric maximum device pixel ratio (default `2`). Lower it, for example `dpr={1.5}` or `dpr={1}`, to trade sharpness for rendering cost. Nonpositive or non-finite values use the default.
 
@@ -618,7 +618,7 @@ Each active canvas uses one shared animation loop. Scheduling stops when the pag
 
 The canvas is marked `aria-hidden="true"` and does not receive pointer events. Treat the effects as decorative: provide readable text or other accessible content when weather information itself matters.
 
-Lightning renders bolts only by default. Enable `flash` or `screenFlash` only after an explicit user choice. Full-canvas flash onsets share a minimum `2s` cooldown per `WeatherCanvas`, including across Lightning effect remounts. Static/paused canvases never flash, and disabling flashes or enabling reduced motion cancels an active flash. These safeguards are not a WCAG certification: evaluate the complete page's visual output, especially when using multiple canvases, and leave flashes off for photosensitive audiences.
+By default, lightning renders bolts with a glow in the sky around them. Each strike flickers two or three times, and strikes on one canvas that start within `2s` of a flicker fade once without the glow, so a canvas stays at three pulses a second or fewer. Reduced motion also removes the flicker and glow. Enable `flash` or `screenFlash` only after an explicit user choice. Full-canvas flash onsets share a minimum `2s` cooldown per `WeatherCanvas`, including across Lightning effect remounts. Static/paused canvases never flash, and disabling flashes or enabling reduced motion cancels an active flash. These safeguards are not a WCAG certification: evaluate the complete page's visual output, especially when using multiple canvases, and leave flashes off for photosensitive audiences.
 
 ### Seeds and scene resets
 
