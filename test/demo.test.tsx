@@ -12,6 +12,7 @@ describe('Demo playground', () => {
     expect(screen.getByRole('button', { name: 'Contained' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: 'Snow', level: 2 })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Enable Snow' })).toBeChecked();
+    expect(screen.getByRole('combobox', { name: 'Sprite' })).toHaveValue('none');
     expect(screen.queryByRole('slider', { name: 'Drop length' })).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Preset' })).toHaveValue('');
   });

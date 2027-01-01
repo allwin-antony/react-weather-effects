@@ -163,9 +163,9 @@ export function App() {
   const [snowWobble, setSnowWobble] = useState(true);
   const [snowRotation, setSnowRotation] = useState(true);
   const [snowRotationSpeed, setSnowRotationSpeed] = useState(1);
-  const [snowSprite, setSnowSprite] = useState<SpriteChoice>('watercolor');
-  const [snowMinSize, setSnowMinSize] = useState(8);
-  const [snowMaxSize, setSnowMaxSize] = useState(22);
+  const [snowSprite, setSnowSprite] = useState<SpriteChoice>('none');
+  const [snowMinSize, setSnowMinSize] = useState(1.5);
+  const [snowMaxSize, setSnowMaxSize] = useState(4);
   const [snowSettles, setSnowSettles] = useState(true);
   const [snowSettleDepth, setSnowSettleDepth] = useState(14);
   const chatBoxRef = useRef<HTMLDivElement>(null);
@@ -579,7 +579,7 @@ export function App() {
                         </Section>
                         <Section title="Appearance">
                           <label className="control"><span className="control-label">Sprite</span><select value={snowSprite} onChange={(e) => handleSpriteChange(e.target.value as SpriteChoice)}>
-                            <option value="watercolor">Dendrite · PNG</option><option value="watercolor2">Teal dendrite · PNG</option><option value="crystal">Crystal · SVG</option><option value="none">Built-in dots</option>
+                            <option value="none">White flakes · built-in</option><option value="watercolor">Dendrite · PNG</option><option value="watercolor2">Teal dendrite · PNG</option><option value="crystal">Crystal · SVG</option>
                           </select></label>
                           <div className="control-grid">
                             <Slider label="Min size" value={snowMinSize} min={0.5} max={30} step={0.5} format={pixels} onChange={setSnowMinSize} />

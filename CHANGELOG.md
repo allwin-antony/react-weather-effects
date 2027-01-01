@@ -8,6 +8,7 @@ All notable changes to `react-weather-effects` are documented here. Earlier rele
 
 - `settleOn` and `settleDepth` props on `Snow`. Falling snow lands on the top edge of the referenced elements, such as a chat box, and piles up. Without `settleOn`, `Snow` behaves as before.
 - Demo playground: a chat box that collects snow, with Settling controls.
+- Demo playground: opens with the library's default white flakes instead of sprite artwork.
 
 ## 0.4.0 — 2026-11-27
 
