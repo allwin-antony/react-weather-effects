@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   WeatherCanvas,
   Rain,
@@ -166,6 +166,9 @@ export function App() {
   const [snowSprite, setSnowSprite] = useState<SpriteChoice>('watercolor');
   const [snowMinSize, setSnowMinSize] = useState(8);
   const [snowMaxSize, setSnowMaxSize] = useState(22);
+  const [snowSettles, setSnowSettles] = useState(true);
+  const [snowSettleDepth, setSnowSettleDepth] = useState(14);
+  const chatBoxRef = useRef<HTMLDivElement>(null);
 
   // --- Fog ---
   const [enableFog, setEnableFog] = useState(false);
@@ -393,6 +396,8 @@ export function App() {
         minSize={snowMinSize}
         maxSize={snowMaxSize}
         layer={layers.snow}
+        settleOn={snowSettles ? chatBoxRef : undefined}
+        settleDepth={snowSettleDepth}
       />
       <Fog
         density={enableFog ? fogDensity : 0}
@@ -516,6 +521,11 @@ export function App() {
             </div>
             <div className="preview-stage" style={{ background: mode === 'contained' ? BG[bgTheme] : undefined }}>
               <WeatherCanvas mode={mode} {...canvasProps}>{effects}</WeatherCanvas>
+              {enableSnow && snowSettles && reducedMotion !== 'off' && (
+                <div className="demo-chat" ref={chatBoxRef}>
+                  <textarea aria-label="Demo chat message" placeholder="Snow settles on this box. Type here…" rows={2} />
+                </div>
+              )}
               {(activeEffects.length === 0 || reducedMotion === 'off') && (
                 <div className="preview-empty">
                   <Icon name="cloud" size={28} />
@@ -580,6 +590,10 @@ export function App() {
                           <Toggle label="Wobble" checked={snowWobble} onChange={setSnowWobble} />
                           <Toggle label="Rotation" checked={snowRotation} onChange={setSnowRotation} />
                           {snowRotation && <Slider label="Rotation speed" value={snowRotationSpeed} min={0} max={3} step={0.1} format={x2} onChange={setSnowRotationSpeed} />}
+                        </Section>
+                        <Section title="Settling">
+                          <Toggle label="Settle on chat box" checked={snowSettles} onChange={setSnowSettles} />
+                          {snowSettles && <Slider label="Max depth" value={snowSettleDepth} min={2} max={40} step={1} format={pixels} onChange={setSnowSettleDepth} />}
                         </Section>
                       </>
                     )}

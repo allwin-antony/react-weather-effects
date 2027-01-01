@@ -74,6 +74,7 @@ By default, `<WeatherCanvas>` runs in `mode="fullscreen"`, covering the viewport
 - **Desert Heat & Mirage:** Subtle ground-level haze, with hot-air refraction and a faint horizon mirage when supplied a background image.
 - **Rain Controls:** Adjust intensity, speed, angle, drop length/thickness, and colors, with optional bottom-edge splashes.
 - **Snow Artwork:** Use built-in flakes or cached custom sprites, with size, wobble, rotation, and spinning-speed controls.
+- **Settling Snow:** Let snow land and pile up on your own elements, such as a chat box, with `settleOn`.
 - **Layered Fog:** Configure density, drift speed, color, and up to six layers of cached atmospheric textures.
 - **Procedural Lightning:** Seeded, branching bolts with frequency, color, and brightness controls; full-canvas flashes are opt-in and rate-limited.
 - **Shared Wind:** Drive rain and snow horizontally and vertically, and fog horizontally, through `WeatherCanvas.wind`.
@@ -220,6 +221,38 @@ For remote images, the image server must allow anonymous cross-origin requests w
 
 `wobble={false}` disables animated sideways sway and fall flutter. You can control sprite rotation separately with `rotation` (set `false` to let custom sprites drift upright without rotating, or `true` with `wobble={false}` to rotate without swaying) and adjust the spinning rate with `rotationSpeed` (multiplier, default `1`; set `0` to freeze rotation).
 
+### Settle snow on an element
+
+Pass a ref to `settleOn` and falling snow lands on that element's top edge and piles up, for example on a chat box:
+
+```tsx
+import { useRef } from 'react';
+import { WeatherCanvas, Snow } from 'react-weather-effects';
+
+export function SnowyChat() {
+  const chatBox = useRef<HTMLDivElement>(null);
+
+  return (
+    <>
+      <WeatherCanvas>
+        <Snow settleOn={chatBox} settleDepth={14} />
+      </WeatherCanvas>
+
+      <div ref={chatBox} style={{ borderRadius: 20 }}>
+        <textarea placeholder="Type a message" />
+      </div>
+    </>
+  );
+}
+```
+
+- Use an array of refs, `settleOn={[header, chatBox]}`, for several elements. Keep the array stable with `useMemo` or a module constant when you can.
+- The element can be anywhere on the page, but snow only lands where the canvas covers its top edge.
+- Snow follows the element as it moves, scrolls, or resizes, and follows rounded top corners. CSS rotation is not followed.
+- Settled snow uses `color`, including when flakes use a `sprite`. Use a darker `color` on a white page so the snow stays visible.
+- Lowering `intensity` to `0` melts the snow over `transitionDuration`.
+- With reduced motion, the element is drawn with snow already settled.
+
 ### Pause and resume a scene
 
 ```tsx
@@ -353,6 +386,8 @@ With `splashes`, visible drops produce small, varied droplets that rise and fall
 | `rotation` | `boolean` | Value of `wobble` | Enable sprite rotation/spinning. Set `false` to drift without rotating. |
 | `rotationSpeed` | `number` | `1` | Multiplier for sprite rotation/spinning speed. Defaults to `1`. Set to `0` to freeze angle. |
 | `layer` | `number` | `100` | Draw order within the canvas; lower values draw first. See [Layer order](#layer-order). |
+| `settleOn` | ref or array of refs | None | Elements that catch falling snow on their top edge. See [Settle snow on an element](#settle-snow-on-an-element). |
+| `settleDepth` | `number` | `14` | Deepest the settled snow can get, in CSS pixels. |
 
 Use nonnegative sizes, with `minSize <= maxSize`. Built-in flakes have a feathered glow that extends beyond their nominal radius.
 

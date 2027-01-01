@@ -55,6 +55,10 @@ button:focus-visible, a:focus-visible, select:focus-visible, input[type='range']
 .toolbar-field select { min-width: 144px; height: 34px; padding: 5px 28px 5px 10px; font-size: 12px; background: #fff; border: 1px solid var(--line); border-radius: 5px; color: #354034; }
 .toolbar-field:first-child select { min-width: 172px; }
 .preview-stage { position: relative; overflow: hidden; height: clamp(380px, calc(100dvh - 330px), 640px); background: #111827; }
+.demo-chat { position: absolute; left: 50%; bottom: 18%; width: min(560px, 84%); transform: translateX(-50%); padding: 14px 18px; background: #262c38; border: 1px solid #3c4453; border-radius: 20px; }
+.demo-chat:focus-within { border-color: #7d8aa3; }
+.demo-chat textarea { display: block; width: 100%; padding: 0; border: 0; outline: 0; resize: none; background: transparent; color: #eef1f6; font: inherit; font-size: 15px; line-height: 1.5; }
+.demo-chat textarea::placeholder { color: #a3adbd; }
 .preview-empty { position: absolute; z-index: 10; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; color: #e1e7df; pointer-events: none; }
 .preview-empty > svg { opacity: 0.6; }
 .preview-empty p { font-size: 17px; font-weight: 500; }
