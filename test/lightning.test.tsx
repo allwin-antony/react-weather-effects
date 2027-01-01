@@ -275,8 +275,8 @@ describe('Lightning Effect', () => {
       render(<TickerCtx.Provider value={ticker}><Lightning seed="quality" /></TickerCtx.Provider>);
       expect([...callbacks.values()]).toEqual([LAYER.FOREGROUND]);
       act(draw);
-      // Low quality skips wide atmospheric glow pass (6 strokes), medium/high have all 4 passes (8 strokes)
-      const expectedStrokes = quality === 'low' ? 6 : 8;
+      // Three branch generations, each with a core pass and four glow passes (two at low quality).
+      const expectedStrokes = 3 * (quality === 'low' ? 3 : 5);
       expect(strokes).toHaveBeenCalledTimes(expectedStrokes);
       counts.push(lines.mock.calls.length);
     }
@@ -593,6 +593,48 @@ describe('Lightning Effect', () => {
         act(draw);
         expect(flashes).toHaveBeenCalledOnce();
       }
+    });
+
+    /** Steps through `seconds`, returning the sky glow opacity of each frame (0 when not drawn). */
+    function recordGlow(harness: ReturnType<typeof createEffectHarness>, seconds: number) {
+      const { ctx, frame, draw } = harness;
+      const glow: number[] = [];
+      vi.spyOn(ctx, 'drawImage').mockImplementation(() => { glow[glow.length - 1] += ctx.globalAlpha; });
+      frame.dt = 1 / 60;
+      for (let i = 0; i < seconds * 60; i++) {
+        glow.push(0);
+        act(draw);
+      }
+      return glow;
+    }
+
+    it('flickers two or three times per strike, never more than three times in a second', () => {
+      const harness = createEffectHarness();
+      render(
+        <TickerCtx.Provider value={harness.ticker}>
+          <Lightning frequency={60} seed="first" />
+          <Lightning frequency={60} seed="second" />
+        </TickerCtx.Provider>,
+      );
+      const glow = recordGlow(harness, 30);
+      const onsets = glow.flatMap((alpha, i) => (alpha > (glow[i - 1] ?? 0) ? [i] : []));
+      expect(onsets.length).toBeGreaterThan(10);
+      for (const start of onsets) {
+        expect(onsets.filter((i) => i >= start && i < start + 60).length).toBeLessThanOrEqual(3);
+      }
+    });
+
+    it('fades once without a sky glow under reduced motion', () => {
+      const harness = createEffectHarness();
+      const cores: number[] = [];
+      vi.spyOn(harness.ctx, 'stroke').mockImplementation(() => {
+        if (harness.ctx.strokeStyle === '#ffffff') cores.push(harness.ctx.globalAlpha);
+      });
+      render(<TickerCtx.Provider value={harness.ticker}><Lightning reducedMotion /></TickerCtx.Provider>);
+      expect(Math.max(...recordGlow(harness, 0.5))).toBe(0);
+      const trunk = cores.filter((_, i) => i % 3 === 0);
+      expect(trunk.length).toBeGreaterThan(10);
+      expect(trunk).toEqual([...trunk].sort((a, b) => b - a));
     });
 
     it('enforces rate limiting (minimum 2s cooldown) to prevent rapid repeated flashing', () => {

@@ -15,6 +15,9 @@ All notable changes to `react-weather-effects` are documented here. Earlier rele
 ### Changed
 
 - Rain and snow particle counts follow the canvas size. Scenes are unchanged at 1440×900, sparser on smaller canvases, and up to 1.5 times denser on larger ones. Adjust `intensity` to compensate.
+- `Fog` looks like drifting, wispy fog that thickens near the ground, instead of separate soft patches. Its props are unchanged, but the same `density` now covers the whole canvas; lower it for a lighter haze.
+- `Lightning` bolts are jagged, fork repeatedly, and reach the ground. Each strike flickers two or three times and lights the sky around it. Flicker is limited to three pulses a second per canvas, and reduced motion replaces it with a single fade.
+- The default `Lightning` `color` is a bluer `'rgba(150, 180, 255, 0.95)'`. The bolt's core stays white.
 - With `transitionDuration` set, particle counts that change because the canvas resized also fade.
 
 ### Fixed

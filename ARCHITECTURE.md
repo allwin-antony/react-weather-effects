@@ -578,7 +578,7 @@ Measure **representative multi-effect scenes** — large translucent fog layers 
 
 ### Fog Rendering
 
-Generate soft radial gradients on an offscreen surface once, then blit drifting copies onto the main canvas. Use `OffscreenCanvas` when available and a detached HTML canvas otherwise. The surface itself is a valid cached `CanvasImageSource`; an optional `ImageBitmap` conversion can replace it after preparation.
+Generate seamless, domain-warped noise on an offscreen surface once, then blit one moving window of it per layer onto the main canvas. The tile is repeated inside the surface, so no seams are drawn. The noise mask is shared by every `Fog`; only the tint is per instance. Use `OffscreenCanvas` when available and a detached HTML canvas otherwise. The surface itself is a valid cached `CanvasImageSource`; an optional `ImageBitmap` conversion can replace it after preparation.
 
 Track asynchronous preparation through `ticker.trackAsset(task)` and call `ticker.invalidate()` after installing the texture. A conversion failure retains the usable canvas fallback and settles the task. The capture-readiness barrier waits for preparation before advancing simulation. Effects release their task registration on cleanup, close owned `ImageBitmap` resources on replacement/unmount, and close late bitmap results if the effect has already unmounted. Texture creation never occurs in the steady-state draw path.
 
@@ -682,8 +682,8 @@ const result = fromWMOCode(999);
 |---|---|---|---|---|
 | ❄️ **Snow** | 2D Canvas particles | BG | v0.1 | Pool of circular gradients, drift with wind |
 | 🌧️ **Rain** | 2D Canvas lines | BG | v0.1 | `Float32Array` pool; angle + wind deflection |
-| 🌫️ **Fog** | Offscreen texture → `drawImage` | BG | v0.1 | Cached soft gradients; blit drifting copies |
-| ⛈️ **Lightning** | 2D Canvas recursive lines | FG | v0.2 (shipped) | Procedural jagged fractal; opt-in, rate-limited full-canvas flash |
+| 🌫️ **Fog** | Offscreen texture → `drawImage` | BG | v0.1 | Cached seamless noise; one drifting blit per layer, plus ground haze |
+| ⛈️ **Lightning** | 2D Canvas recursive lines | FG | v0.2 (shipped) | Procedural jagged fractal with forks, flicker, and sky glow; opt-in, rate-limited full-canvas flash |
 | 🔥 **Heat** | Cached background image → tessellated `drawImage` refraction | BG | v0.3 (shipped) | Haze-only fallback without `backgroundImage`; optional mirage, shimmer, wisps |
 | 💨 **Wind** | 2D Canvas Bézier streaks | BG | planned | Debris/leaf particles along wind vector |
 | ☁️ **Clouds** | Offscreen noise → `drawImage` | BG | planned | Simplex noise; slow horizontal scroll |
