@@ -75,6 +75,7 @@ By default, `<WeatherCanvas>` runs in `mode="fullscreen"`, covering the viewport
 - **Rain Controls:** Adjust intensity, speed, angle, drop length/thickness, and colors, with optional bottom-edge splashes.
 - **Snow Artwork:** Use built-in flakes or cached custom sprites, with size, wobble, rotation, and spinning-speed controls.
 - **Settling Snow:** Let snow land and pile up on your own elements, such as a chat box, with `settleOn`.
+- **Colliding Rain:** Let rain splash off your own elements, run around their edges, and drip from the bottom, with `collideWith`.
 - **Layered Fog:** Configure density, drift speed, color, and up to six layers of cached atmospheric textures.
 - **Procedural Lightning:** Seeded, branching bolts with frequency, color, and brightness controls; full-canvas flashes are opt-in and rate-limited.
 - **Shared Wind:** Drive rain and snow horizontally and vertically, and fog horizontally, through `WeatherCanvas.wind`.
@@ -253,6 +254,37 @@ export function SnowyChat() {
 - Lowering `intensity` to `0` melts the snow over `transitionDuration`.
 - With reduced motion, the element is drawn with snow already settled.
 
+### Splash rain off an element
+
+Pass a ref to `collideWith` and rain hits that element instead of falling through it. Drops splash on impact, then the water flows along the top, runs down the sides, and drips from the bottom:
+
+```tsx
+import { useRef } from 'react';
+import { WeatherCanvas, Rain } from 'react-weather-effects';
+
+export function RainyChat() {
+  const chatBox = useRef<HTMLDivElement>(null);
+
+  return (
+    <>
+      <WeatherCanvas>
+        <Rain collideWith={chatBox} />
+      </WeatherCanvas>
+
+      <div ref={chatBox} style={{ borderRadius: 20 }}>
+        <textarea placeholder="Type a message" />
+      </div>
+    </>
+  );
+}
+```
+
+- Use an array of refs, `collideWith={[header, chatBox]}`, for several elements. Keep the array stable with `useMemo` or a module constant when you can. The same ref can also be passed to `Snow`'s `settleOn`.
+- Rain does not pile up. Water drains off the sides, and the last of it evaporates once the rain stops.
+- `dropThickness` also scales how much water lands, `wind` pushes it along the top, and angled rain wets the side it hits.
+- Water follows the element as it moves, scrolls, or resizes, and follows rounded corners. CSS rotation is not followed.
+- With reduced motion, the element is drawn already wet.
+
 ### Pause and resume a scene
 
 ```tsx
@@ -368,6 +400,7 @@ Changing `wind` updates mounted effects without resetting their particle pools.
 | `splashes` | `boolean` | `false` | Enable animated bottom-edge splashes for contained cards or heroes. Alias: `splash`. |
 | `color` | `string` | `'rgba(190, 215, 245, 0.8)'` | CSS color for rain trails and splashes. |
 | `layer` | `number` | `100` | Draw order within the canvas; lower values draw first. See [Layer order](#layer-order). |
+| `collideWith` | ref or array of refs | None | Elements that rain splashes off and runs down. See [Splash rain off an element](#splash-rain-off-an-element). |
 
 With `splashes`, visible drops produce small, varied droplets that rise and fall over a softly expanding ground ripple. Splash size follows `dropThickness`; existing impacts finish their short animation when rain stops. Under heavy rain, excess impacts are skipped instead of restarting active splashes. Splashes stay at the current canvas bottom edge after resizing, and paused/static redraws preserve their state. Use contained mode for a defined ground edge; splashes do not detect other DOM surfaces.
 

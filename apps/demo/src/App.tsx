@@ -155,6 +155,7 @@ export function App() {
   const [rainDropLength, setRainDropLength] = useState(1);
   const [rainDropThickness, setRainDropThickness] = useState(1);
   const [rainSplashes, setRainSplashes] = useState(false);
+  const [rainCollides, setRainCollides] = useState(true);
 
   // --- Snow ---
   const [enableSnow, setEnableSnow] = useState(true);
@@ -384,6 +385,7 @@ export function App() {
         dropThickness={rainDropThickness}
         splashes={rainSplashes}
         layer={layers.rain}
+        collideWith={rainCollides ? chatBoxRef : undefined}
       />
       <Snow
         intensity={enableSnow ? snowIntensity : 0}
@@ -521,9 +523,9 @@ export function App() {
             </div>
             <div className="preview-stage" style={{ background: mode === 'contained' ? BG[bgTheme] : undefined }}>
               <WeatherCanvas mode={mode} {...canvasProps}>{effects}</WeatherCanvas>
-              {enableSnow && snowSettles && reducedMotion !== 'off' && (
+              {((enableSnow && snowSettles) || (enableRain && rainCollides)) && reducedMotion !== 'off' && (
                 <div className="demo-chat" ref={chatBoxRef}>
-                  <textarea aria-label="Demo chat message" placeholder="Snow settles on this box. Type here…" rows={2} />
+                  <textarea aria-label="Demo chat message" placeholder="Snow and rain land on this box. Type here…" rows={2} />
                 </div>
               )}
               {(activeEffects.length === 0 || reducedMotion === 'off') && (
@@ -610,6 +612,7 @@ export function App() {
                             <Slider label="Drop thickness" value={rainDropThickness} min={0.4} max={3} step={0.1} format={x2} onChange={setRainDropThickness} />
                           </div>
                           <Toggle label="Ground splashes" checked={rainSplashes} onChange={setRainSplashes} />
+                          <Toggle label="Collide with chat box" checked={rainCollides} onChange={setRainCollides} />
                         </Section>
                       </>
                     )}

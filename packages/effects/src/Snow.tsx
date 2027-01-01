@@ -17,6 +17,7 @@ import {
   type SnowDrifts,
   trackSnowDrifts,
 } from './settle';
+import { useTargets } from './useTargets';
 import { createParticleTransition, updateParticleTransition } from './transition';
 
 export interface SnowProps {
@@ -80,7 +81,6 @@ interface SnowSettings {
 
 /** Stored as the fall speed of a flake that has landed and is fading into the settled snow. */
 const LANDED = -1;
-const NO_TARGETS: readonly SettleTarget[] = [];
 
 interface SnowSprite {
   image: HTMLImageElement;
@@ -386,25 +386,7 @@ export function Snow({
     settleDepth,
   ]);
 
-  const targetsRef = useRef(NO_TARGETS);
-  useEffect(() => {
-    const targets = !settleOn ? NO_TARGETS : 'current' in settleOn ? [settleOn] : settleOn;
-    targetsRef.current = targets;
-    ticker.invalidate();
-    if (targets.length === 0) return;
-
-    // Animated scenes re-measure every frame; paused and static ones need a nudge.
-    const { invalidate } = ticker;
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(invalidate);
-    for (const { current } of targets) if (current) observer?.observe(current);
-    window.addEventListener('scroll', invalidate, { capture: true, passive: true });
-    window.addEventListener('resize', invalidate);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('scroll', invalidate, { capture: true });
-      window.removeEventListener('resize', invalidate);
-    };
-  }, [ticker, settleOn]);
+  const targetsRef = useTargets(ticker, settleOn);
 
   useEffect(() => {
     textureRef.current = createSnowTexture(color);
