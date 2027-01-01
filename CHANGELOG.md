@@ -2,12 +2,12 @@
 
 All notable changes to `react-weather-effects` are documented here. Earlier releases are described in the git history and GitHub Releases.
 
-## Unreleased
+## 0.5.0 — 2027-01-01
 
 ### Added
 
 - `settleOn` and `settleDepth` props on `Snow`. Falling snow lands on the top edge of the referenced elements, such as a chat box, and piles up. Without `settleOn`, `Snow` behaves as before.
-- `collideWith` prop on `Rain`. Rain splashes off the referenced elements, runs around their edges, and drips from the bottom, without piling up. Without `collideWith`, `Rain` behaves as before.
+- `collideWith` prop on `Rain`. Rain splashes off the referenced elements, runs around their edges, and drips from the bottom, without piling up. Hanging drips dry within seconds once water stops reaching them. Without `collideWith`, `Rain` behaves as before.
 - Demo playground: rebuilt around a list of ready-made examples. Every effect option can be changed, snow and rain land on a chat box or cards you can drag, scenes fade through `Weather`, and the matching code can be copied. Opens with the default white flakes.
 - `Weather` component: renders a complete scene from a preset name or a custom scene object, and fades between scenes when `preset` changes.
 - The package is marked `'use client'`, so its components can be rendered directly from Next.js App Router server components.
@@ -19,10 +19,6 @@ All notable changes to `react-weather-effects` are documented here. Earlier rele
 - `Lightning` bolts are jagged, fork repeatedly, and reach the ground. Each strike flickers two or three times and lights the sky around it. Flicker is limited to three pulses a second per canvas, and reduced motion replaces it with a single fade.
 - The default `Lightning` `color` is a bluer `'rgba(150, 180, 255, 0.95)'`. The bolt's core stays white.
 - With `transitionDuration` set, particle counts that change because the canvas resized also fade.
-
-### Fixed
-
-- Drips left under an element by `Rain`'s `collideWith` shrink away within seconds of losing their water, instead of hanging for a minute or more.
 
 ## 0.4.0 — 2026-11-27
 
