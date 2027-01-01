@@ -20,7 +20,8 @@
     "typecheck": "tsc -b",
     "size": "size-limit",
     "publish:pkg": "pnpm --filter react-weather-effects publish --access public --no-git-checks",
-    "demo": "pnpm --filter weather-effects-demo dev"
+    "demo": "pnpm --filter weather-effects-demo dev",
+    "gifs": "node scripts/record-gifs/record.mjs"
   },
   "devDependencies": {
     "@size-limit/esbuild": "^11.2.0",

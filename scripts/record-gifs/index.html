@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #eef1f6; }
+  main { position: relative; height: 100vh; overflow: hidden; }
+  .chat { background: linear-gradient(#101623, #1d2a3d); }
+  .box { position: absolute; left: 110px; right: 110px; top: 170px; padding: 20px 22px 14px; background: #2b3342; border: 1px solid #434d60; border-radius: 22px; }
+  .box p { color: #a9b3c4; font-size: 18px; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; }
+  .row span { color: #a9b3c4; font-size: 26px; line-height: 1; }
+  .row b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #6f8fd6; color: #fff; font-size: 18px; }
+  .tile svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tile h1 { position: absolute; left: 20px; top: 16px; z-index: 10000; font-size: 24px; font-weight: 600; text-shadow: 0 1px 6px #0008; }
+  .snow { background: linear-gradient(#26364f, #6f86a6); } .snow .far { fill: #53698a; } .snow .near { fill: #c9d6e6; }
+  .rain { background: linear-gradient(#17202d, #3b4d61); } .rain .far { fill: #2b3a4b; } .rain .near { fill: #1b2733; }
+  .lightning { background: linear-gradient(#0d0f1f, #34345a); } .lightning .far { fill: #1f2040; } .lightning .near { fill: #111226; }
+  .fog { background: linear-gradient(#33434c, #74888c); } .fog .far { fill: #465a60; } .fog .near { fill: #24353a; }
+  .blizzard { background: linear-gradient(#3a4a60, #8296b0); } .blizzard .far { fill: #63779a; } .blizzard .near { fill: #b9c8da; }
+  .heat { background: url(/desert-road.svg) center / cover; }
+</style>
+<div id="root"></div>
+<script src="/scenes.js"></script>

@@ -10,10 +10,41 @@ Composable, high-performance rain, snow, fog, lightning, and desert heat visual 
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
 </p>
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/allwin-antony/react-weather-effects/main/docs/gifs/snow-settle.gif" alt="Snow falling and piling up on top of a chat box" width="100%" />
+</p>
+
 - **Live Demo:** [https://react-weather-effects-smoky.vercel.app/](https://react-weather-effects-smoky.vercel.app/)
 - **GitHub:** [https://github.com/allwin-antony/react-weather-effects](https://github.com/allwin-antony/react-weather-effects)
 - **npm:** [https://www.npmjs.com/package/react-weather-effects](https://www.npmjs.com/package/react-weather-effects)
 - **Sponsor:** [💖 Sponsor on GitHub](https://github.com/sponsors/allwin-antony)
+
+## See It in Action
+
+Snow piles up on your own elements (above), and rain splashes off them and runs down the sides:
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/allwin-antony/react-weather-effects/main/docs/gifs/rain-splash.gif" alt="Rain splashing off a chat box, running down its sides, and dripping from the bottom" width="100%" />
+</p>
+
+Use each effect on its own, or combine them in one scene:
+
+<table>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/allwin-antony/react-weather-effects/main/docs/gifs/snow.gif" alt="White snowflakes drifting over mountains" width="100%" /></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/allwin-antony/react-weather-effects/main/docs/gifs/rain.gif" alt="Rain falling with splashes along the ground" width="100%" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/allwin-antony/react-weather-effects/main/docs/gifs/lightning.gif" alt="A lightning bolt striking through rain at night" width="100%" /></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/allwin-antony/react-weather-effects/main/docs/gifs/fog.gif" alt="Layers of fog drifting across mountains" width="100%" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/allwin-antony/react-weather-effects/main/docs/gifs/heat.gif" alt="Hot air shimmering over a desert road" width="100%" /></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/allwin-antony/react-weather-effects/main/docs/gifs/blizzard.gif" alt="Wind-driven snow and fog in a blizzard" width="100%" /></td>
+  </tr>
+</table>
+
+Change the settings yourself in the [live playground](https://react-weather-effects-smoky.vercel.app/).
 
 ## Installation
 
@@ -638,6 +669,7 @@ Run these commands from the repository root:
 | --- | --- |
 | `pnpm install` | Install workspace dependencies. |
 | `pnpm build` | Build core, effects, and the public package in dependency order. |
+| `pnpm gifs` | Record the README GIFs. See [Update the README GIFs](#update-the-readme-gifs). |
 | `pnpm demo` | Start the local Vite demo. Build the packages first. |
 | `pnpm test` | Run the test suite once. |
 | `pnpm test:watch` | Run tests in watch mode. |
@@ -648,6 +680,17 @@ Run these commands from the repository root:
 Run `pnpm typecheck` and `pnpm build` sequentially, not at the same time: both write to the package `dist` directories. Run `pnpm build` after typechecking and before packing a release so the distributable declarations are bundled correctly.
 
 The demo consumes built workspace packages. After changing library source, rebuild the packages and reload the demo; restart its server if it retains cached output.
+
+### Update the README GIFs
+
+The GIFs in this README are recorded from the library source by `scripts/record-gifs`. After changing how an effect looks, record it again:
+
+```sh
+pnpm gifs              # every GIF
+pnpm gifs fog heat     # only these
+```
+
+This needs `ffmpeg` and a global Playwright install with Chromium. Scenes and lengths are set in `scenes.tsx` and `scenes.config.mjs`.
 
 ### Test a local package build
 
