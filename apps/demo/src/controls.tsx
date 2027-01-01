@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import React, { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import type { EffectId } from './examples';
 
 type IconName = EffectId | 'cloud' | 'pause' | 'play' | 'controls' | 'expand' | 'close' | 'reset' | 'grip';

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Weather,
   type FogProps,
@@ -163,7 +163,9 @@ export function App() {
   const { rain, snow, fog, lightning, heat } = settings;
   const fullRain: RainProps = { ...rain, collideWith: collides ? targetRefs : undefined };
   const fullSnow: SnowProps = { ...snow, settleOn: settles ? targetRefs : undefined };
-  const fullHeat: HeatProps = { ...heat, backgroundImage: backdrop === 'desert' ? DESERT_IMAGE : undefined };
+  // The ground in the desert image starts at 52% of its height.
+  const horizon = heat.horizon ?? (backdrop === 'desert' ? 0.52 : undefined);
+  const fullHeat: HeatProps = { ...heat, horizon, backgroundImage: backdrop === 'desert' ? DESERT_IMAGE : undefined };
 
   // Rendered scene: switched-off effects stay at zero so they fade with their current look.
   const scene: ScenePreset = {
@@ -497,7 +499,7 @@ export function App() {
                         <Section title="Distortion">
                           <Slider label="Intensity" value={heat.intensity ?? 0.5} min={0} max={1} step={0.01} format={pct} onChange={(intensity) => set('heat', { intensity })} />
                           <Slider label="Speed" value={heat.speed ?? 1} min={0} max={3} step={0.1} format={times} onChange={(speed) => set('heat', { speed })} />
-                          <Slider label="Horizon height" value={heat.horizon ?? 0.55} min={0.1} max={0.9} step={0.01} format={pct} onChange={(horizon) => set('heat', { horizon })} />
+                          <Slider label="Horizon height" value={horizon ?? 0.55} min={0.1} max={0.9} step={0.01} format={pct} onChange={(value) => set('heat', { horizon: value })} />
                         </Section>
                         <Section title="Layers of heat">
                           <Toggle label="Mirage at the horizon" checked={heat.mirage ?? true} onChange={(mirage) => set('heat', { mirage })} />
