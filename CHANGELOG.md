@@ -2,12 +2,12 @@
 
 All notable changes to `react-weather-effects` are documented here. Earlier releases are described in the git history and GitHub Releases.
 
-## Unreleased
+## 0.5.0 — 2027-01-01
 
 ### Added
 
 - `settleOn` and `settleDepth` props on `Snow`. Falling snow lands on the top edge of the referenced elements, such as a chat box, and piles up. Without `settleOn`, `Snow` behaves as before.
-- `collideWith` prop on `Rain`. Rain splashes off the referenced elements, runs around their edges, and drips from the bottom, without piling up. Without `collideWith`, `Rain` behaves as before.
+- `collideWith` prop on `Rain`. Rain splashes off the referenced elements, runs around their edges, and drips from the bottom, without piling up. Hanging drips dry within seconds once water stops reaching them. Without `collideWith`, `Rain` behaves as before.
 - Demo playground: rebuilt around a list of ready-made examples. Every effect option can be changed, snow and rain land on a chat box or cards you can drag, scenes fade through `Weather`, and the matching code can be copied. Opens with the default white flakes.
 - `Weather` component: renders a complete scene from a preset name or a custom scene object, and fades between scenes when `preset` changes.
 - The package is marked `'use client'`, so its components can be rendered directly from Next.js App Router server components.

@@ -14,6 +14,8 @@ const MAX_FLOW = 400;
 const MAX_STEP = 1 / 300;
 const EVAPORATION = 0.12;
 const DRIPS_PER_SIDE = 3;
+/** Seconds for a full drip to shrink away once water stops reaching it. */
+const DRIP_DRYING = 3;
 const MAX_DROPLETS = 256;
 
 interface Drip {
@@ -22,6 +24,8 @@ interface Drip {
   volume: number;
   /** Volume at which the drip lets go. */
   limit: number;
+  /** Water received lately; fades within a second or so. */
+  supply: number;
 }
 
 /** Water on the outline of one element, from the bottom left, over the top, to the bottom right. */
@@ -67,7 +71,7 @@ export function createRunoff(): Runoff {
 function createSurface(): Surface {
   const empty = new Float32Array(0);
   const drips = () => Array.from({ length: DRIPS_PER_SIDE }, (_, i) => (
-    { inset: 5 + i * 8, volume: 0, limit: 26 + i * 8 }
+    { inset: 5 + i * 8, volume: 0, limit: 26 + i * 8, supply: 0 }
   ));
   return {
     left: 0, top: 0, width: 0, height: 0, radii: [0, 0, 0, 0], spacing: STEP,
@@ -342,6 +346,7 @@ function feedDrip(drips: Drip[], volume: number): void {
     if (drip.volume / drip.limit > fullest.volume / fullest.limit) fullest = drip;
   }
   fullest.volume += volume;
+  fullest.supply += volume;
 }
 
 function dripX(surface: Surface, side: number, inset: number): number {
@@ -380,7 +385,9 @@ export function updateRunoff(runoff: Runoff, state: FrameState): void {
 
     surface.drips.forEach((drips, side) => {
       for (const drip of drips) {
-        drip.volume = Math.max(0, drip.volume - dt * 0.5);
+        drip.supply *= Math.exp(-dt * 2);
+        // The last trickle of a drying film is too little to keep a drip hanging.
+        if (drip.supply < 1) drip.volume = Math.max(0, drip.volume - (drip.limit / DRIP_DRYING) * dt);
         if (drip.volume < drip.limit) continue;
         const radius = Math.sqrt(drip.limit / Math.PI) * 0.8;
         addDroplet(

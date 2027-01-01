@@ -118,6 +118,43 @@ describe('rain runoff', () => {
     expect(droplets()).toHaveLength(0);
   });
 
+  it.each([0, 20])('dries every hanging drip soon after the rain stops (radius %s)', (radius) => {
+    const { runoff, frame, surface } = setup(radius);
+    for (let i = 0; i < 60 * 10; i++) {
+      collide(runoff, 110 + frame.random() * 580, 290, 0, 20, 8, 0, frame);
+      updateRunoff(runoff, frame);
+    }
+    const drips = surface.drips.flat();
+    expect(drips.some((drip) => drip.volume > 0)).toBe(true);
+    let seconds = 0;
+    while (drips.some((drip) => drip.volume > 0) && seconds < 60) {
+      updateRunoff(runoff, frame);
+      seconds += frame.dt;
+    }
+    expect(seconds).toBeLessThan(15);
+  });
+
+  it('dries drips that get no water while rain keeps falling from the others', () => {
+    const { runoff, frame, surface, droplets } = setup(20);
+    const rain = (seconds: number) => {
+      let falling = 0;
+      for (let i = 0; i < 60 * seconds; i++) {
+        collide(runoff, 110 + frame.random() * 580, 290, 0, 20, 8, 0, frame);
+        updateRunoff(runoff, frame);
+        falling += droplets().length;
+      }
+      return falling;
+    };
+    rain(8);
+    const unfed = surface.drips.flatMap((drips) => {
+      const [, ...others] = [...drips].sort((a, b) => b.volume / b.limit - a.volume / a.limit);
+      for (const drip of others) drip.volume = drip.limit * 0.1;
+      return others;
+    });
+    expect(rain(4)).toBeGreaterThan(0);
+    for (const drip of unfed) expect(drip.volume).toBe(0);
+  });
+
   it('pushes water downwind', () => {
     const { runoff, frame, surface } = setup();
     frame.wind = { x: 2, y: 0 };
