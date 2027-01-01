@@ -45,7 +45,15 @@ yarn add react-weather-effects
 
 ## Quick Start
 
-Wrap any effect component inside `<WeatherCanvas>`:
+Pick a [preset](#scene-presets) and render one component:
+
+```tsx
+import { Weather } from 'react-weather-effects';
+
+<Weather preset="thunderstorm" />
+```
+
+Or compose your own scene by placing effect components inside `<WeatherCanvas>`:
 
 ```tsx
 import { WeatherCanvas, Rain } from 'react-weather-effects';
@@ -79,14 +87,14 @@ By default, `<WeatherCanvas>` runs in `mode="fullscreen"`, covering the viewport
 - **Layered Fog:** Configure density, drift speed, color, and up to six layers of cached atmospheric textures.
 - **Procedural Lightning:** Seeded, branching bolts with frequency, color, and brightness controls; full-canvas flashes are opt-in and rate-limited.
 - **Shared Wind:** Drive rain and snow horizontally and vertically, and fog horizontally, through `WeatherCanvas.wind`.
-- **Scene Presets:** Start with `drizzle`, `rainstorm`, `snowfall`, `blizzard`, `mist`, `thunderstorm`, or `heatwave`, or customize their typed configuration objects.
+- **Scene Presets:** Start with `drizzle`, `rainstorm`, `snowfall`, `blizzard`, `mist`, `thunderstorm`, or `heatwave`, or customize their typed configuration objects. Render one with `<Weather preset="rainstorm" />`.
 - **Smooth Scene Changes:** Opt into particle-preserving intensity and density fades with `transitionDuration`.
 - **Seeded Scenes:** Reproduce random initialization with a canvas seed or an independent lightning seed.
 - **Quality & DPR Controls:** Choose particle and resolution budgets; the core-only bundle stays below 5 kB gzipped, excluding React.
 - **Motion-Aware & Accessible:** Automatically respects `prefers-reduced-motion` and pauses when hidden or offscreen.
 - **Pause & Resume:** Freeze a scene without hiding it or resetting its particles.
 - **Contained & Fullscreen:** Place inside specific cards/heroes (`mode="contained"`) or cover the whole screen.
-- **SSR & Next.js Safe:** SSR-safe imports and server rendering; use a `'use client'` boundary in Next.js App Router.
+- **SSR & Next.js Safe:** SSR-safe imports and server rendering; works directly in Next.js App Router server components.
 - **TypeScript & Tree-Shaking:** Typed props and presets, tree-shakeable ESM, and CommonJS builds included.
 
 Wind is a shared input for the existing effects, not a standalone component. `Wind` and `Clouds` remain roadmap items and are not exported in v0.4.0.
@@ -324,7 +332,15 @@ Ready-to-use, typed weather configurations representing common meteorological co
 
 Each preset is available as a named export (for example, `import { thunderstorm, heatwave } from 'react-weather-effects'`) and in the `presets` dictionary. Presets are plain typed configuration objects (`ScenePreset` / `WeatherScene`) with optional `wind`, `rain`, `snow`, `fog`, `lightning`, and `heat` fields matching the corresponding component props. They do not mount effects automatically.
 
-Use them directly or transition smoothly between them:
+`<Weather>` renders a preset and fades to the next one when `preset` changes:
+
+```tsx
+<Weather preset={isStormy ? 'thunderstorm' : 'drizzle'} transitionDuration={800} />
+```
+
+It also takes a custom `ScenePreset` object, such as `{ rain: { intensity: 0.4 } }`. Use `{}` for clear weather. Lightning switches immediately, without a fade.
+
+For full control over each effect, compose the same scene yourself:
 
 ```tsx
 import {
@@ -386,6 +402,15 @@ Wind values are relative inputs, not velocities in pixels per second or fraction
 - **Lightning:** Wind does not affect bolts or strike timing.
 
 Changing `wind` updates mounted effects without resetting their particle pools.
+
+### `Weather`
+
+Renders its own `WeatherCanvas` and accepts all of its props. `children` adds effects to the scene, and `wind` overrides the preset's wind.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `preset` | `PresetName \| ScenePreset` | Required | Preset name or custom scene object. `{}` is clear weather. |
+| `transitionDuration` | `number` | `800` | Fade duration in milliseconds when `preset` changes. `0` switches immediately. |
 
 ### `Rain`
 
@@ -504,7 +529,7 @@ Changing `layer` reorders a mounted effect without resetting its particles, text
 
 The public entry point exports these types in addition to the components:
 
-- `WeatherCanvasProps`, `RainProps`, `SnowProps`, `FogProps`, `LightningProps`, `LightningFrequency`, `HeatProps`
+- `WeatherProps`, `WeatherCanvasProps`, `RainProps`, `SnowProps`, `FogProps`, `LightningProps`, `LightningFrequency`, `HeatProps`
 - `ScenePreset`, `WeatherScene`, `PresetName`, `ScenePresetName`
 - `Quality`, `DPRCap`, `RenderBudget`, and the deprecated `DPRWeight`
 - `ReducedMotionProp`, `MotionMode`
@@ -517,13 +542,15 @@ The public entry point exports these types in addition to the components:
 
 Each `WeatherCanvas` owns its rendering budget:
 
-| Quality | Maximum particles per rain or snow instance | DPR cap |
+| Quality | Particles per rain or snow instance at 1440×900 | DPR cap |
 | --- | ---: | ---: |
 | `'low'` | 150 | 1 |
 | `'medium'` | 300 | 2 |
 | `'high'` | 600 | 2 |
 
-The particle cap is **per effect instance**, not a whole-scene limit. For example, medium quality with `Snow intensity={0.5}` draws 150 flakes. A second identical `Snow` instance can draw another 150. Fog uses a bounded layer count and cached textures instead of this particle count. New lightning bolts use the current quality's subdivision depth (`3`, `4`, or `5`) and at most `1`, `2`, or `3` branches.
+Particle counts follow the canvas size, so a scene looks similarly dense on a phone and a desktop. The limit scales with the square root of the canvas area, up to 1.5 times the table value, with a minimum of 25. For example, medium quality allows 150 particles on a 390×844 phone and 450 on a 2560×1440 display.
+
+The particle cap is **per effect instance**, not a whole-scene limit. For example, medium quality with `Snow intensity={0.5}` draws 150 flakes at 1440×900. A second identical `Snow` instance can draw another 150. Fog uses a bounded layer count and cached textures instead of this particle count. New lightning bolts use the current quality's subdivision depth (`3`, `4`, or `5`) and at most `1`, `2`, or `3` branches.
 
 The `dpr` prop is a numeric maximum device pixel ratio (default `2`). Lower it, for example `dpr={1.5}` or `dpr={1}`, to trade sharpness for rendering cost. Nonpositive or non-finite values use the default.
 
@@ -572,11 +599,9 @@ Changing `seed` resets the random generator but does not rebuild already initial
 
 Importing and initially rendering the public components is SSR-safe. Canvas drawing and browser-dependent setup happen after the component mounts on the client.
 
-In Next.js App Router or another React Server Components framework, put the weather scene behind a client-component boundary:
+The package is marked `'use client'`, so you can render its components directly from a Next.js App Router page or layout, or from another React Server Components framework:
 
 ```tsx
-'use client';
-
 import { WeatherCanvas, Snow } from 'react-weather-effects';
 
 export default function WeatherOverlay() {
@@ -588,7 +613,7 @@ export default function WeatherOverlay() {
 }
 ```
 
-You can then render `WeatherOverlay` from your layout or page. No animation runs on the server, and a sprite may initially show the built-in fallback until its image loads.
+Server components can render the package's components but cannot read its other exports. Pass `<Weather>` a preset by name, or add `'use client'` to your own file if it reads `presets` or a named preset object. No animation runs on the server, and a sprite may initially show the built-in fallback until its image loads.
 
 ## Troubleshooting
 

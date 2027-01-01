@@ -1,6 +1,10 @@
 import 'vitest-canvas-mock';
 import '@testing-library/jest-dom';
 
+// Test canvases use the size at which quality limits apply unscaled.
+window.innerWidth = 1440;
+window.innerHeight = 900;
+
 // ResizeObserver mock
 class MockResizeObserver {
   callback: ResizeObserverCallback;
@@ -14,12 +18,12 @@ class MockResizeObserver {
         {
           target,
           contentRect: {
-            width: 800,
-            height: 600,
+            width: 1440,
+            height: 900,
             top: 0,
             left: 0,
-            bottom: 600,
-            right: 800,
+            bottom: 900,
+            right: 1440,
             x: 0,
             y: 0,
             toJSON: () => {},

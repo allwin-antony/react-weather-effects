@@ -250,6 +250,8 @@ export function Heat({
       const image = backgroundRef.current;
       const hasImage = image !== null;
       const quality = state.budget.quality;
+      // Mesh detail follows quality only; it must not coarsen on small canvases.
+      const maxCells = ticker.getBudget().maxParticles;
 
       ctx.save();
       try {
@@ -259,11 +261,11 @@ export function Heat({
           const cropX = (image.width - width * scale) / 2;
           const cropY = (image.height - height * scale) / 2;
 
-          if ((settings.shimmer || settings.wisps) && state.budget.maxParticles > 0) {
-            const columns = Math.min(quality === 'low' ? 6 : quality === 'high' ? 14 : 10, state.budget.maxParticles);
+          if ((settings.shimmer || settings.wisps) && maxCells > 0) {
+            const columns = Math.min(quality === 'low' ? 6 : quality === 'high' ? 14 : 10, maxCells);
             const rows = Math.max(1, Math.min(
               quality === 'low' ? 16 : quality === 'high' ? 36 : 24,
-              Math.floor(state.budget.maxParticles / columns),
+              Math.floor(maxCells / columns),
             ));
             const top = height * Math.max(0, ground - 0.2);
             const bottom = height * Math.min(1, ground + 0.45);
@@ -316,7 +318,7 @@ export function Heat({
 
           // Without scene pixels, use restrained, soft lenses rather than fake refraction.
           if (!hasImage && (settings.shimmer || settings.wisps)) {
-            const count = Math.min(quality === 'low' ? 6 : quality === 'high' ? 14 : 10, state.budget.maxParticles);
+            const count = Math.min(quality === 'low' ? 6 : quality === 'high' ? 14 : 10, maxCells);
             for (let i = 0; i < count; i++) {
               const phase = phases[i % 3] + i * 2.4;
               const rise = ((simTime * 0.08 + phase / (Math.PI * 2)) % 1 + 1) % 1;

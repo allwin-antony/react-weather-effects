@@ -44,6 +44,7 @@ interface ParticleTransition {
   transition: Transition;
   visibility: Float32Array;
   count: number;
+  started: boolean;
 }
 
 export function createParticleTransition(
@@ -53,7 +54,7 @@ export function createParticleTransition(
 ): ParticleTransition {
   const visibility = new Float32Array(capacity);
   visibility.fill(1, 0, count);
-  return { transition: createTransition(count, duration), visibility, count };
+  return { transition: createTransition(count, duration), visibility, count, started: false };
 }
 
 export function updateParticleTransition(
@@ -62,6 +63,12 @@ export function updateParticleTransition(
   duration: number,
   state: Readonly<FrameState>,
 ): void {
+  // The canvas size, and so the real target, is first known here; the initial scene must not fade.
+  if (!particles.started) {
+    particles.started = true;
+    particles.transition.target = targetCount;
+  }
+
   const capacity = state.budget.maxParticles;
   if (particles.visibility.length < capacity) {
     const visibility = new Float32Array(capacity);
