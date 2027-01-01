@@ -2,6 +2,18 @@
 
 All notable changes to `react-weather-effects` are documented here. Earlier releases are described in the git history and GitHub Releases.
 
+## Unreleased
+
+### Added
+
+- `Weather` component: renders a complete scene from a preset name or a custom scene object, and fades between scenes when `preset` changes.
+- The package is marked `'use client'`, so its components can be rendered directly from Next.js App Router server components.
+
+### Changed
+
+- Rain and snow particle counts follow the canvas size. Scenes are unchanged at 1440×900, sparser on smaller canvases, and up to 1.5 times denser on larger ones. Adjust `intensity` to compensate.
+- With `transitionDuration` set, particle counts that change because the canvas resized also fade.
+
 ## 0.4.0 — 2026-11-27
 
 ### Added

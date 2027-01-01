@@ -112,18 +112,18 @@ describe('Lifecycle & Live Update Regressions', () => {
       );
     }
 
-    // High quality: DPR cap is 2 (mockResizeObserver sets 800x600 -> 1600x1200)
+    // High quality: DPR cap is 2 (mockResizeObserver sets 1440x900 -> 2880x1800)
     const { container, rerender } = render(<QualityControlledScene quality="high" />);
 
     const canvas = container.querySelector('canvas')!;
-    expect(canvas.width).toBe(1600);
-    expect(canvas.height).toBe(1200);
+    expect(canvas.width).toBe(2880);
+    expect(canvas.height).toBe(1800);
 
-    // Switch to low quality: DPR cap is 1 -> canvas must resize to 800x600
+    // Switch to low quality: DPR cap is 1 -> canvas must resize to 1440x900
     rerender(<QualityControlledScene quality="low" />);
 
-    expect(canvas.width).toBe(800);
-    expect(canvas.height).toBe(600);
+    expect(canvas.width).toBe(1440);
+    expect(canvas.height).toBe(900);
   });
 
   // Issue 3: Static/paused scenes invalidate on quality and wind updates

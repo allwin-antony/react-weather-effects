@@ -27,6 +27,19 @@ export const QUALITY_LIMITS = {
   high: { maxParticles: 600, dprCap: 2 },
 } as const;
 
+/** Canvas area, in CSS pixels, that draws exactly the quality's particle limit. */
+const REFERENCE_AREA = 1440 * 900;
+
+/**
+ * Scale a particle limit to the canvas size. The square root keeps small cards from looking empty
+ * and large screens affordable; rounding to 25 keeps counts steady through small resizes, such as
+ * a mobile address bar collapsing.
+ */
+export function scaleParticleLimit(maxParticles: number, width: number, height: number): number {
+  const scale = Math.min(1.5, Math.sqrt((width * height) / REFERENCE_AREA));
+  return Math.max(25, Math.round((maxParticles * scale) / 25) * 25);
+}
+
 export function clampDPR(cap: DPRCap = DEFAULT_DPR_CAP): number {
   if (typeof window === 'undefined') return 1;
   const raw = window.devicePixelRatio ?? 1;

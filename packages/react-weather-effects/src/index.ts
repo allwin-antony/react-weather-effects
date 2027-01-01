@@ -21,6 +21,8 @@ export {
   type LightningFrequency,
   Heat,
   type HeatProps,
+  Weather,
+  type WeatherProps,
   drizzle,
   rainstorm,
   snowfall,

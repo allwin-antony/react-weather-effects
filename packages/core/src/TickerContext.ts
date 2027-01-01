@@ -8,7 +8,7 @@ export interface FrameState {
   width: number; // CSS pixels
   height: number; // CSS pixels
   dpr: number; // clamped DPR applied by engine
-  budget: Readonly<RenderBudget>; // current per-canvas quality settings
+  budget: Readonly<RenderBudget>; // per-canvas quality settings, with maxParticles scaled to the canvas size
   wind: Readonly<{ x: number; y: number }>;
   pointer: Readonly<{ x: number; y: number }> | null; // null in v0.1
   timestamp: number; // simulation ms since scene start; excludes paused time
@@ -27,7 +27,7 @@ export interface TickerContext {
   /** Mark the scene dirty; coalesce render-only updates without stepping simulation. */
   invalidate: () => void;
 
-  /** Read this canvas's latest budget during effect setup; stable getter identity. */
+  /** Read this canvas's latest budget, before canvas-size scaling; stable getter identity. */
   getBudget: () => Readonly<RenderBudget>;
 
   /** Track async texture initialization for the internal capture-readiness barrier. */
