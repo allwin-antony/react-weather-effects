@@ -1,474 +1,259 @@
-import React, { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  WeatherCanvas,
-  Rain,
-  Snow,
-  Fog,
-  Lightning,
-  Heat,
-  presets,
-  type PresetName,
-  type LightningFrequency,
+  Weather,
+  type FogProps,
+  type HeatProps,
+  type LightningProps,
   type Quality,
+  type RainProps,
   type ReducedMotionProp,
+  type ScenePreset,
+  type SnowProps,
 } from 'react-weather-effects';
+import { ColorControl, Icon, Movable, Section, Select, Slider, Toggle } from './controls';
+import { BACKDROPS, DESERT_IMAGE, EXAMPLE_GROUPS, EXAMPLES, type Backdrop, type EffectId, type Example, type Target } from './examples';
 
-type SpriteChoice = 'watercolor' | 'watercolor2' | 'crystal' | 'none';
-type BgTheme = 'night' | 'sunset' | 'dark' | 'mountains' | 'desert';
-type EffectId = 'rain' | 'snow' | 'fog' | 'lightning' | 'heat';
-type InspectorTab = 'effects' | 'scene';
-type IconName = EffectId | 'cloud' | 'pause' | 'play' | 'controls';
+interface Settings {
+  rain: RainProps;
+  snow: SnowProps;
+  fog: FogProps;
+  lightning: LightningProps;
+  heat: HeatProps;
+}
+type PreviewWidth = 'fill' | 'tablet' | 'phone';
+type InspectorTab = 'effects' | 'canvas' | 'code';
 
-// Heat sits below the other effects so its sampled background never covers them.
-const DEFAULT_LAYERS: Record<EffectId, number> = { fog: 0, rain: 100, snow: 100, lightning: 200, heat: -1 };
-const LAYER_OPTIONS = [
-  { value: -1, label: 'Back · -1' },
-  { value: 0, label: 'Background · 0' },
-  { value: 100, label: 'Midground · 100' },
-  { value: 200, label: 'Foreground · 200' },
-  { value: 300, label: 'Front · 300' },
+const EFFECTS: { id: EffectId; label: string; description: string }[] = [
+  { id: 'snow', label: 'Snow', description: 'White flakes or your own artwork. Can pile up on elements.' },
+  { id: 'rain', label: 'Rain', description: 'Wind-driven streaks. Can splash and run off elements.' },
+  { id: 'fog', label: 'Fog', description: 'Layered, drifting haze.' },
+  { id: 'lightning', label: 'Lightning', description: 'Branching bolts with an optional flash.' },
+  { id: 'heat', label: 'Heat', description: 'Hot-air refraction and a horizon mirage.' },
 ];
 
-const SPRITE_URLS: Record<SpriteChoice, string | undefined> = {
-  watercolor: '/snowflake-sprite.png',
-  watercolor2: '/snowflake-sprite-2.png',
-  crystal: '/crystal-snowflake.svg',
-  none: undefined,
-};
+// Heat sits below the other effects so its sampled background never covers them.
+const DEFAULT_LAYERS: Record<EffectId, number> = { heat: -1, fog: 0, rain: 100, snow: 100, lightning: 200 };
 
-// Pre-warm sprite image cache so switching between flake types is instantaneous
-if (typeof window !== 'undefined') {
-  Object.values(SPRITE_URLS).forEach((url) => {
-    if (url) {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = url;
-    }
-  });
-}
-
-const DESERT_BACKGROUND = '/desert-road.svg';
-
-const BG: Record<BgTheme, string> = {
-  night: 'radial-gradient(ellipse at bottom, #1B2735 0%, #090A0F 100%)',
-  sunset: 'linear-gradient(to bottom, #2b1055, #7597de)',
-  mountains: 'linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%)',
-  dark: 'linear-gradient(180deg, #090d16 0%, #111827 100%)',
-  desert: `#c6b79b url("${DESERT_BACKGROUND}") center / cover no-repeat`,
-};
-
-const ICON_PATHS: Record<IconName, string> = {
-  cloud: 'M6 17a4 4 0 0 1-.5-8A6 6 0 0 1 17 7a5 5 0 0 1 1 10H6Z',
-  rain: 'M5 13a3.5 3.5 0 0 1 0-7A5 5 0 0 1 14.5 4a4.5 4.5 0 0 1 3 9M7 16l-1 4m7-4-1 4m7-4-1 4',
-  snow: 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 5l3 3 3-3M9 19l3-3 3 3M5 11l4-1-1-4m11 7-4 1 1 4M8 18l1-4-4-1m11-7-1 4 4 1',
-  fog: 'M5 6h14M3 10h12m3 0h3M5 14h16M3 18h12m3 0h1',
-  lightning: 'M13 2 4 14h7l-1 8 10-13h-7l0-7Z',
-  heat: 'M5 20c-4-5 4-7 0-12m7 12c-4-5 4-7 0-12m7 12c-4-5 4-7 0-12M4 3h16',
-  pause: 'M9 5v14M15 5v14',
-  play: 'm8 5 11 7-11 7V5Z',
-  controls: 'M4 7h4m4 0h8M4 17h8m4 0h4M8 4v6m4-6v6m0 4v6m4-6v6',
-};
-
-function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d={ICON_PATHS[name]} />
-    </svg>
-  );
-}
-
-function Slider(props: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  format?: (v: number) => string;
-  onChange: (v: number) => void;
-}) {
-  const display = props.format
-    ? props.format(props.value)
-    : String(props.value);
-  return (
-    <label className="control slider-control">
-      <span className="control-label">
-        <span>{props.label}</span>
-        <span className="control-value" aria-hidden="true">{display}</span>
-      </span>
-      <input
-        type="range"
-        min={props.min}
-        max={props.max}
-        step={props.step}
-        value={props.value}
-        aria-valuetext={display}
-        onChange={(e) => props.onChange(parseFloat(e.target.value))}
-      />
-    </label>
-  );
-}
-
-function Toggle(props: { label: string; checked: boolean; onChange: (v: boolean) => void; compact?: boolean }) {
-  return (
-    <label className={`toggle${props.compact ? ' toggle--compact' : ''}`}>
-      <span className={props.compact ? 'sr-only' : 'toggle-label'}>{props.label}</span>
-      <input type="checkbox" role="switch" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
-      <span className="toggle-track" aria-hidden="true" />
-    </label>
-  );
-}
-
-function Section(props: { title: string; children: React.ReactNode }) {
-  return (
-    <fieldset className="control-group">
-      <legend>{props.title}</legend>
-      <div className="control-stack">{props.children}</div>
-    </fieldset>
-  );
-}
+const TARGETS: readonly (readonly [Target, string])[] = [['chat', 'Chat box'], ['cards', 'Three cards'], ['none', 'Nothing']];
+const SPRITES = [
+  ['', 'White flakes · built-in'],
+  ['/crystal-snowflake.svg', 'Crystal · SVG'],
+  ['/snowflake-sprite.png', 'Dendrite · PNG'],
+  ['/snowflake-sprite-2.png', 'Teal dendrite · PNG'],
+] as const;
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
-const x1 = (v: number) => `${v.toFixed(1)}×`;
-const x2 = (v: number) => `${v.toFixed(2)}×`;
+const times = (v: number) => `${v.toFixed(2)}×`;
 const deg = (v: number) => `${v}°`;
 const fixed2 = (v: number) => v.toFixed(2);
 const pixels = (v: number) => `${v} px`;
 
+const indent = (text: string) => text.replace(/\n/g, '\n  ');
+
+/** Prints a scene value as source code. Refs print as the variable names used in the snippet. */
+function toSource(value: unknown, refNames: Map<unknown, string>): string {
+  const name = refNames.get(value);
+  if (name) return name;
+  if (typeof value === 'string') return `'${value}'`;
+  if (typeof value !== 'object' || value === null) return String(value);
+  const entries = Object.entries(value)
+    .filter(([, entry]) => entry !== undefined)
+    .map(([key, entry]) => `${key}: ${toSource(entry, refNames)}`);
+  const inline = `{ ${entries.join(', ')} }`;
+  return inline.length <= 44 && !inline.includes('\n') ? inline : `{\n${entries.map((entry) => `  ${indent(entry)},\n`).join('')}}`;
+}
+
 export function App() {
+  const first = EXAMPLES[0]!;
+  const [example, setExample] = useState<Example>(first);
+  const [edited, setEdited] = useState(false);
+  const [resets, setResets] = useState(0);
+
+  // --- Scene ---
+  const [settings, setSettings] = useState<Settings>({ rain: {}, fog: {}, lightning: {}, heat: {}, snow: first.scene.snow! });
+  const [enabled, setEnabled] = useState<Record<EffectId, boolean>>({ rain: false, snow: true, fog: false, lightning: false, heat: false });
+  const [wind, setWind] = useState(first.scene.wind ?? { x: 0, y: 0 });
+  const [backdrop, setBackdrop] = useState<Backdrop>(first.backdrop);
+  const [target, setTarget] = useState<Target>(first.target);
+  const [settles, setSettles] = useState(true);
+  const [collides, setCollides] = useState(true);
+
   // --- Canvas ---
-  const [mode, setMode] = useState<'fullscreen' | 'contained'>('contained');
+  const [fullscreen, setFullscreen] = useState(false);
+  const [previewWidth, setPreviewWidth] = useState<PreviewWidth>('fill');
   const [quality, setQuality] = useState<Quality>('medium');
   const [maxDpr, setMaxDpr] = useState(2);
-  const [layers, setLayers] = useState<Record<EffectId, number>>(DEFAULT_LAYERS);
-  const [reducedMotion, setReducedMotion] = useState<ReducedMotionProp>('auto');
+  const [motion, setMotion] = useState<ReducedMotionProp>('auto');
   const [paused, setPaused] = useState(false);
-  const [transitionDuration, setTransitionDuration] = useState(800);
-  const [windX, setWindX] = useState(0.2);
-  const [windY, setWindY] = useState(0);
-  const [bgTheme, setBgTheme] = useState<BgTheme>('night');
+  const [fade, setFade] = useState(800);
+  const [seed, setSeed] = useState('');
 
-  // --- Rain ---
-  const [enableRain, setEnableRain] = useState(false);
-  const [rainIntensity, setRainIntensity] = useState(0.7);
-  const [rainAngle, setRainAngle] = useState(12);
-  const [rainSpeed, setRainSpeed] = useState(1);
-  const [rainDropLength, setRainDropLength] = useState(1);
-  const [rainDropThickness, setRainDropThickness] = useState(1);
-  const [rainSplashes, setRainSplashes] = useState(false);
-  const [rainCollides, setRainCollides] = useState(true);
+  // --- Interface ---
+  const [selected, setSelected] = useState<EffectId>('snow');
+  const [tab, setTab] = useState<InspectorTab>('effects');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [copyLabel, setCopyLabel] = useState('Copy code');
 
-  // --- Snow ---
-  const [enableSnow, setEnableSnow] = useState(true);
-  const [snowIntensity, setSnowIntensity] = useState(0.5);
-  const [snowSpeed, setSnowSpeed] = useState(0.85);
-  const [snowWobble, setSnowWobble] = useState(true);
-  const [snowRotation, setSnowRotation] = useState(true);
-  const [snowRotationSpeed, setSnowRotationSpeed] = useState(1);
-  const [snowSprite, setSnowSprite] = useState<SpriteChoice>('none');
-  const [snowMinSize, setSnowMinSize] = useState(1.5);
-  const [snowMaxSize, setSnowMaxSize] = useState(4);
-  const [snowSettles, setSnowSettles] = useState(true);
-  const [snowSettleDepth, setSnowSettleDepth] = useState(14);
-  const chatBoxRef = useRef<HTMLDivElement>(null);
+  const chatRef = useRef<HTMLDivElement>(null);
+  const card1 = useRef<HTMLDivElement>(null);
+  const card2 = useRef<HTMLDivElement>(null);
+  const card3 = useRef<HTMLDivElement>(null);
+  const [cardRefs] = useState([card1, card2, card3]);
+  const targetRefs = target === 'chat' ? chatRef : target === 'cards' ? cardRefs : undefined;
 
-  // --- Fog ---
-  const [enableFog, setEnableFog] = useState(false);
-  const [fogDensity, setFogDensity] = useState(0.4);
-  const [fogSpeed, setFogSpeed] = useState(1);
-  const [fogLayers, setFogLayers] = useState(3);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stageSize, setStageSize] = useState('');
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setStageSize(`${Math.round(entry.contentRect.width)} × ${Math.round(entry.contentRect.height)}`);
+    });
+    observer.observe(stageRef.current!);
+    return () => observer.disconnect();
+  }, []);
 
-  // --- Lightning ---
-  const [enableLightning, setEnableLightning] = useState(false);
-  const [lightningFrequency, setLightningFrequency] = useState<LightningFrequency>('occasional');
-  const [lightningFlash, setLightningFlash] = useState(false);
-  const [lightningBrightness, setLightningBrightness] = useState(1);
-  const [lightningColor, setLightningColor] = useState('rgba(230, 240, 255, 0.95)');
+  const [prefersStill, setPrefersStill] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setPrefersStill(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
 
-  // --- Heat ---
-  const [enableHeat, setEnableHeat] = useState(false);
-  const [heatIntensity, setHeatIntensity] = useState(0.8);
-  const [heatSpeed, setHeatSpeed] = useState(1);
-  const [heatMirage, setHeatMirage] = useState(true);
-  const [heatShimmer, setHeatShimmer] = useState(true);
-  const [heatWisps, setHeatWisps] = useState(true);
-  const [heatHorizon, setHeatHorizon] = useState(0.52);
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setFullscreen(false); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreen]);
 
-  const [selectedEffect, setSelectedEffect] = useState<EffectId>('snow');
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('effects');
-  const [activePreset, setActivePreset] = useState('');
-
-  const spriteUrl = SPRITE_URLS[snowSprite];
-
-  // When switching sprite, reset sizes to sensible defaults
-  const handleSpriteChange = (next: SpriteChoice) => {
-    setSnowSprite(next);
-    if (next === 'none') {
-      setSnowMinSize(1.5);
-      setSnowMaxSize(4);
-    } else {
-      setSnowMinSize(8);
-      setSnowMaxSize(22);
-    }
+  const applyExample = (next: Example) => {
+    const { scene } = next;
+    setExample(next);
+    setEdited(false);
+    setResets((count) => count + 1);
+    // Effects missing from the new scene keep their settings, so they fade out without changing look.
+    setSettings((prev) => ({
+      rain: scene.rain ?? prev.rain,
+      snow: scene.snow ?? prev.snow,
+      fog: scene.fog ?? prev.fog,
+      lightning: scene.lightning ?? prev.lightning,
+      heat: scene.heat ?? prev.heat,
+    }));
+    setEnabled({ rain: !!scene.rain, snow: !!scene.snow, fog: !!scene.fog, lightning: !!scene.lightning, heat: !!scene.heat });
+    setWind(scene.wind ?? { x: 0, y: 0 });
+    setBackdrop(next.backdrop);
+    setTarget(next.target);
+    setSettles(true);
+    setCollides(true);
+    setSelected(next.icon);
   };
 
-  const applyPreset = (id: string) => {
-    const key = id === 'rain' ? 'rainstorm' : id;
-    setActivePreset(id);
-    setInspectorTab('effects');
-    if (key in presets) {
-      const p = presets[key as PresetName];
-      setSelectedEffect(p.heat ? 'heat' : p.lightning ? 'lightning' : p.snow ? 'snow' : key === 'mist' ? 'fog' : 'rain');
-      setWindX(p.wind?.x ?? 0);
-      setWindY(p.wind?.y ?? 0);
-
-      setEnableRain(!!p.rain);
-      if (p.rain) {
-        setRainIntensity(p.rain.intensity ?? 0.7);
-        setRainAngle(p.rain.angle ?? 12);
-        setRainSpeed(p.rain.speed ?? 1);
-        setRainDropLength(p.rain.dropLength ?? 1);
-        setRainDropThickness(p.rain.dropThickness ?? 1);
-        setRainSplashes(p.rain.splashes ?? false);
-      }
-
-      setEnableSnow(!!p.snow);
-      if (p.snow) {
-        setSnowIntensity(p.snow.intensity ?? 0.5);
-        setSnowSpeed(p.snow.speed ?? 0.85);
-        setSnowWobble(p.snow.wobble ?? true);
-        handleSpriteChange('none');
-      }
-
-      setEnableFog(!!p.fog);
-      if (p.fog) {
-        setFogDensity(p.fog.density ?? 0.4);
-        setFogSpeed(p.fog.speed ?? 1);
-        setFogLayers(p.fog.layers ?? 3);
-      }
-
-      setEnableLightning(!!p.lightning);
-      if (p.lightning) {
-        setLightningFrequency(p.lightning.frequency ?? 'occasional');
-        setLightningBrightness(p.lightning.brightness ?? 1);
-        setLightningFlash(p.lightning.flash ?? false);
-      }
-
-      setEnableHeat(!!p.heat);
-      if (p.heat) {
-        setHeatIntensity(p.heat.intensity ?? 0.8);
-        setHeatSpeed(p.heat.speed ?? 1);
-        setHeatMirage(p.heat.mirage ?? true);
-        setHeatShimmer(p.heat.shimmer ?? true);
-        setHeatWisps(p.heat.wisps ?? true);
-        setHeatHorizon(p.heat.horizon ?? 0.52);
-      }
-
-      if (key === 'heatwave') {
-        setBgTheme('desert');
-      } else if (key === 'drizzle' || key === 'rainstorm' || key === 'thunderstorm') {
-        setBgTheme('dark');
-      } else if (key === 'mist') {
-        setBgTheme('sunset');
-      } else {
-        setBgTheme('night');
-      }
-      return;
-    }
-
-    setEnableHeat(false);
-    setSelectedEffect('snow');
-
-    switch (id) {
-      case 'crystal':
-        setEnableRain(false);
-        setEnableSnow(true);
-        handleSpriteChange('crystal');
-        setSnowIntensity(0.55);
-        setSnowSpeed(0.8);
-        setSnowWobble(true);
-        setEnableFog(false);
-        setEnableLightning(false);
-        setWindX(0.25);
-        setBgTheme('night');
-        break;
-      case 'watercolor':
-        setEnableRain(false);
-        setEnableSnow(true);
-        handleSpriteChange('watercolor');
-        setSnowIntensity(0.45);
-        setSnowSpeed(0.7);
-        setSnowWobble(true);
-        setEnableFog(false);
-        setEnableLightning(false);
-        setWindX(-0.15);
-        setBgTheme('mountains');
-        break;
-      case 'dots':
-        setEnableRain(false);
-        setEnableSnow(true);
-        handleSpriteChange('none');
-        setSnowIntensity(0.6);
-        setSnowSpeed(1);
-        setSnowWobble(true);
-        setEnableFog(false);
-        setEnableLightning(false);
-        setWindX(-0.2);
-        setBgTheme('night');
-        break;
-      case 'rain':
-        setEnableRain(true);
-        setRainIntensity(0.85);
-        setRainAngle(18);
-        setRainSpeed(1.2);
-        setEnableSnow(false);
-        setEnableFog(true);
-        setFogDensity(0.3);
-        setEnableLightning(false);
-        setWindX(0.6);
-        setBgTheme('dark');
-        break;
-      case 'thunderstorm':
-        setEnableRain(true);
-        setRainIntensity(0.9);
-        setRainAngle(16);
-        setRainSpeed(1.3);
-        setRainSplashes(true);
-        setEnableSnow(false);
-        setEnableFog(true);
-        setFogDensity(0.35);
-        setEnableLightning(true);
-        setLightningFrequency('frequent');
-        setLightningFlash(false);
-        setLightningBrightness(1);
-        setWindX(0.7);
-        setBgTheme('dark');
-        break;
-      case 'mist':
-        setEnableRain(true);
-        setRainIntensity(0.15);
-        setRainAngle(0);
-        setRainSpeed(1);
-        setEnableSnow(false);
-        setEnableFog(true);
-        setFogDensity(0.7);
-        setFogSpeed(0.6);
-        setEnableLightning(false);
-        setWindX(0.1);
-        setBgTheme('sunset');
-        break;
-      case 'blizzard':
-        setEnableRain(false);
-        setEnableSnow(true);
-        handleSpriteChange('none');
-        setSnowIntensity(0.95);
-        setSnowSpeed(1.8);
-        setSnowWobble(true);
-        setEnableFog(true);
-        setFogDensity(0.5);
-        setFogLayers(4);
-        setEnableLightning(false);
-        setWindX(1.4);
-        setBgTheme('night');
-        break;
-    }
+  /** Wraps a scene setter so the scene is marked as changed from its example. */
+  const edit = <T,>(setter: (value: T) => void) => (value: T) => { setter(value); setEdited(true); };
+  const set = <K extends EffectId>(id: K, patch: Settings[K]) => {
+    setSettings((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+    setEdited(true);
+  };
+  const toggleEffect = (id: EffectId, on: boolean) => {
+    setEnabled((prev) => ({ ...prev, [id]: on }));
+    setEdited(true);
   };
 
-  // Build the effect children once so both modes share identical markup
-  const effects = (
-    <>
-      <Rain
-        intensity={enableRain ? rainIntensity : 0}
-        transitionDuration={transitionDuration}
-        angle={rainAngle}
-        speed={rainSpeed}
-        dropLength={rainDropLength}
-        dropThickness={rainDropThickness}
-        splashes={rainSplashes}
-        layer={layers.rain}
-        collideWith={rainCollides ? chatBoxRef : undefined}
-      />
-      <Snow
-        intensity={enableSnow ? snowIntensity : 0}
-        transitionDuration={transitionDuration}
-        speed={snowSpeed}
-        wobble={snowWobble}
-        rotation={snowRotation}
-        rotationSpeed={snowRotationSpeed}
-        sprite={spriteUrl}
-        minSize={snowMinSize}
-        maxSize={snowMaxSize}
-        layer={layers.snow}
-        settleOn={snowSettles ? chatBoxRef : undefined}
-        settleDepth={snowSettleDepth}
-      />
-      <Fog
-        density={enableFog ? fogDensity : 0}
-        transitionDuration={transitionDuration}
-        speed={fogSpeed}
-        layers={fogLayers}
-        layer={layers.fog}
-      />
-      {enableLightning && (
-        <Lightning
-          frequency={lightningFrequency}
-          flash={lightningFlash}
-          brightness={lightningBrightness}
-          color={lightningColor}
-          layer={layers.lightning}
-        />
-      )}
-      <Heat
-        intensity={enableHeat ? heatIntensity : 0}
-        speed={heatSpeed}
-        backgroundImage={bgTheme === 'desert' ? DESERT_BACKGROUND : undefined}
-        horizon={heatHorizon}
-        layer={layers.heat}
-        mirage={heatMirage}
-        shimmer={heatShimmer}
-        wisps={heatWisps}
-        transitionDuration={transitionDuration}
-      />
-    </>
+  const { rain, snow, fog, lightning, heat } = settings;
+  const fullRain: RainProps = { ...rain, collideWith: collides ? targetRefs : undefined };
+  const fullSnow: SnowProps = { ...snow, settleOn: settles ? targetRefs : undefined };
+  const fullHeat: HeatProps = { ...heat, backgroundImage: backdrop === 'desert' ? DESERT_IMAGE : undefined };
+
+  // Rendered scene: switched-off effects stay at zero so they fade with their current look.
+  const scene: ScenePreset = {
+    wind,
+    rain: enabled.rain ? fullRain : { ...fullRain, intensity: 0 },
+    snow: enabled.snow ? fullSnow : { ...fullSnow, intensity: 0 },
+    fog: enabled.fog ? fog : { ...fog, density: 0 },
+    lightning: enabled.lightning ? lightning : undefined,
+    heat: enabled.heat ? fullHeat : { ...fullHeat, intensity: 0 },
+  };
+
+  const mode = fullscreen ? 'fullscreen' : 'contained';
+  const still = motion === 'static' || (motion === 'auto' && prefersStill);
+  const activeEffects = EFFECTS.filter((effect) => enabled[effect.id]);
+  const title = `${example.label}${edited ? ' · edited' : ''}`;
+  const status = motion === 'off' ? 'Rendering off' : still ? 'Still' : paused ? 'Paused' : 'Animated';
+
+  // --- Code for the current scene ---
+  const isBundled = !!example.preset && !edited && backdrop !== 'desert';
+  const usesTargets = !!targetRefs && ((enabled.snow && settles) || (enabled.rain && collides));
+  const refNames = new Map<unknown, string>([[chatRef, 'chatBox'], [cardRefs, '[card1, card2, card3]']]);
+  const names = !usesTargets ? [] : target === 'chat' ? ['chatBox'] : ['card1', 'card2', 'card3'];
+  const props = [
+    `mode="${mode}"`,
+    quality !== 'medium' && `quality="${quality}"`,
+    maxDpr !== 2 && `dpr={${maxDpr}}`,
+    motion !== 'auto' && `reducedMotion="${motion}"`,
+    paused && 'paused',
+    fade !== 800 && `transitionDuration={${fade}}`,
+    seed && `seed={${JSON.stringify(seed)}}`,
+  ].filter(Boolean).join(' ');
+  const visibleScene: ScenePreset = {
+    wind,
+    rain: enabled.rain ? fullRain : undefined,
+    snow: enabled.snow ? fullSnow : undefined,
+    fog: enabled.fog ? fog : undefined,
+    lightning: enabled.lightning ? lightning : undefined,
+    heat: enabled.heat ? fullHeat : undefined,
+  };
+  const code = [
+    usesTargets && "import { useRef } from 'react';",
+    "import { Weather } from 'react-weather-effects';",
+    '',
+    'export function Scene() {',
+    ...names.map((name) => `  const ${name} = useRef(null);`),
+    !isBundled && `  const scene = ${indent(toSource(visibleScene, refNames))};\n`,
+    '  return (',
+    // A contained canvas fills its nearest positioned ancestor.
+    fullscreen ? '    <>' : "    <div style={{ position: 'relative', height: 480 }}>",
+    `      <Weather preset=${isBundled ? `"${example.preset}"` : '{scene}'} ${props} />`,
+    ...names.map((name) => `      <div ref={${name}}>…</div>`),
+    fullscreen ? '    </>' : '    </div>',
+    '  );',
+    '}',
+  ].filter((line) => line !== false).join('\n');
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopyLabel('Copied');
+    } catch {
+      setCopyLabel('Select the code to copy it');
+    }
+    setTimeout(() => setCopyLabel('Copy code'), 1600);
+  };
+
+  const exampleSelect = (
+    <select aria-label="Example" value={example.id} onChange={(e) => applyExample(EXAMPLES.find((item) => item.id === e.target.value)!)}>
+      {EXAMPLE_GROUPS.map((group) => (
+        <optgroup key={group.title} label={group.title}>
+          {group.examples.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </optgroup>
+      ))}
+    </select>
+  );
+  const pauseButton = (
+    <button type="button" className="button" aria-pressed={paused} onClick={() => setPaused((value) => !value)}>
+      <Icon name={paused ? 'play' : 'pause'} size={16} />{paused ? 'Resume' : 'Pause'}
+    </button>
+  );
+  const resetButton = (
+    <button type="button" className="button" onClick={() => applyExample(example)}><Icon name="reset" size={16} />Reset</button>
   );
 
-  const canvasProps = {
-    wind: { x: windX, y: windY },
-    quality,
-    dpr: maxDpr,
-    reducedMotion,
-    paused,
-    zIndex: mode === 'fullscreen' ? 5 : 1,
-  } as const;
-
-  const effectList = [
-    { id: 'rain', label: 'Rain', description: 'Streaks, wind, and surface splashes.', enabled: enableRain, toggle: setEnableRain },
-    { id: 'snow', label: 'Snow', description: 'Soft flakes, custom artwork, and drift.', enabled: enableSnow, toggle: setEnableSnow },
-    { id: 'fog', label: 'Fog', description: 'Layered atmospheric haze.', enabled: enableFog, toggle: setEnableFog },
-    { id: 'lightning', label: 'Lightning', description: 'Procedural bolts and optional flashes.', enabled: enableLightning, toggle: setEnableLightning },
-    { id: 'heat', label: 'Heat', description: 'Hot-air refraction and a horizon mirage.', enabled: enableHeat, toggle: setEnableHeat },
-  ] as const;
-  const selected = effectList.find((effect) => effect.id === selectedEffect)!;
-  const activeEffects = effectList.filter((effect) => effect.enabled);
-  const presetList = [
-    { id: 'drizzle', label: 'Drizzle' },
-    { id: 'rainstorm', label: 'Rainstorm' },
-    { id: 'snowfall', label: 'Snowfall' },
-    { id: 'blizzard', label: 'Blizzard' },
-    { id: 'mist', label: 'Mist' },
-    { id: 'thunderstorm', label: 'Thunderstorm' },
-    { id: 'heatwave', label: 'Desert heat' },
-    { id: 'crystal', label: 'Crystal snow' },
-    { id: 'watercolor', label: 'Dendrite snow' },
-  ];
-  const sceneTitle = presetList.find((preset) => preset.id === activePreset)?.label ??
-    (activeEffects.length ? activeEffects.map((effect) => effect.label).join(' + ') : 'Empty scene');
-  const motionLabel = paused ? 'Paused' : reducedMotion === 'off' ? 'Rendering off' :
-    reducedMotion === 'static' ? 'Static' : reducedMotion === 'auto' ? 'Auto motion' : 'Animated';
+  const frequency = lightning.frequency ?? 'occasional';
+  const selectedEffect = EFFECTS.find((effect) => effect.id === selected)!;
+  const tabs: [InspectorTab, string][] = [['effects', 'Effects'], ['canvas', 'Canvas'], ['code', 'Code']];
 
   return (
-    <div className={`studio${mode === 'fullscreen' ? ' studio--fullscreen' : ''}${bgTheme === 'desert' ? ' studio--desert' : ''}`}>
-      {mode === 'fullscreen' && <div className="fullscreen-backdrop" style={{ background: BG[bgTheme] }} aria-hidden="true" />}
-
+    <div className={`studio${fullscreen ? ' studio--fullscreen' : ''}`}>
       <header className="site-header">
         <div className="header-inner">
           <div className="brand">
@@ -486,211 +271,297 @@ export function App() {
 
       <main className="workspace">
         <div className="workspace-heading">
-          <div><h1>Weather playground</h1><p>Choose a preset or combine effects using the inspector.</p></div>
+          <div><h1>Weather playground</h1><p>Pick an example, change anything about it, then copy the code.</p></div>
           <div className="workspace-actions">
-            <div className="canvas-modes" role="group" aria-label="Canvas mode">
-              <button type="button" aria-pressed={mode === 'contained'} onClick={() => setMode('contained')}>Contained</button>
-              <button type="button" aria-pressed={mode === 'fullscreen'} onClick={() => setMode('fullscreen')}>Fullscreen</button>
-            </div>
-            <button type="button" className="playback-button" aria-pressed={paused} onClick={() => setPaused((value) => !value)}>
-              <Icon name={paused ? 'play' : 'pause'} size={16} />{paused ? 'Resume' : 'Pause'}
-            </button>
-            <a className="mobile-controls-link" href="#inspector"><Icon name="controls" size={16} />Controls</a>
+            {pauseButton}
+            {resetButton}
+            <button type="button" className="button button--primary" onClick={() => { setDrawerOpen(false); setFullscreen(true); }}><Icon name="expand" size={16} />Fullscreen</button>
           </div>
         </div>
 
         <div className="workspace-grid">
+          <nav className="examples" aria-label="Examples">
+            {EXAMPLE_GROUPS.map((group) => (
+              <section className="example-group" key={group.title}>
+                <h2>{group.title}{group.isNew && <span className="badge">New</span>}</h2>
+                <ul>
+                  {group.examples.map((item) => (
+                    <li key={item.id}>
+                      <button type="button" aria-pressed={example.id === item.id} onClick={() => applyExample(item)}>
+                        <Icon name={item.icon} />
+                        <span><strong>{item.label}</strong><small>{item.hint}</small></span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </nav>
+
           <section className="preview-panel" aria-label="Scene preview">
             <div className="preview-toolbar">
               <label className="toolbar-field">
-                <span>Preset</span>
-                <select value={activePreset} onChange={(e) => e.target.value ? applyPreset(e.target.value) : setActivePreset('')}>
-                  <option value="">Custom scene</option>
-                  <optgroup label="Weather scenes">{presetList.filter((preset) => preset.id in presets).map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}</optgroup>
-                  <optgroup label="Snow artwork">{presetList.filter((preset) => !(preset.id in presets)).map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}</optgroup>
+                <span>Weather lands on</span>
+                <select value={target} onChange={(e) => edit(setTarget)(e.target.value as Target)}>
+                  {TARGETS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <label className="toolbar-field">
                 <span>Backdrop</span>
-                <select value={bgTheme} onChange={(e) => { setBgTheme(e.target.value as BgTheme); setActivePreset(''); }}>
-                  <option value="night">Night sky</option>
-                  <option value="dark">Dark</option>
-                  <option value="mountains">Mountains</option>
-                  <option value="sunset">Sunset</option>
-                  <option value="desert">Desert road</option>
+                <select value={backdrop} onChange={(e) => edit(setBackdrop)(e.target.value as Backdrop)}>
+                  {Object.entries(BACKDROPS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
             </div>
-            <div className="preview-stage" style={{ background: mode === 'contained' ? BG[bgTheme] : undefined }}>
-              <WeatherCanvas mode={mode} {...canvasProps}>{effects}</WeatherCanvas>
-              {((enableSnow && snowSettles) || (enableRain && rainCollides)) && reducedMotion !== 'off' && (
-                <div className="demo-chat" ref={chatBoxRef}>
-                  <textarea aria-label="Demo chat message" placeholder="Snow and rain land on this box. Type here…" rows={2} />
-                </div>
-              )}
-              {(activeEffects.length === 0 || reducedMotion === 'off') && (
-                <div className="preview-empty">
-                  <Icon name="cloud" size={28} />
-                  <p>{reducedMotion === 'off' ? 'Rendering is turned off' : 'Your scene is clear'}</p>
-                  <span>{reducedMotion === 'off' ? 'Change Motion in Scene settings to show the effects.' : 'Enable an effect in the inspector to get started.'}</span>
-                </div>
-              )}
+            <div className="preview-area">
+              <div className={`preview-stage preview-stage--${previewWidth}`} ref={stageRef} style={{ background: BACKDROPS[backdrop].background }}>
+                {/* A new seed only affects new particles, so restart the scene when it changes. */}
+                <Weather
+                  key={seed}
+                  preset={scene}
+                  mode={mode}
+                  quality={quality}
+                  dpr={maxDpr}
+                  reducedMotion={motion}
+                  paused={paused}
+                  transitionDuration={fade}
+                  seed={seed || undefined}
+                />
+                {target === 'chat' && (
+                  <Movable key={`${resets}-${mode}-${previewWidth}`} ref={chatRef} label="chat box" className="demo-chat">
+                    <textarea aria-label="Demo chat message" placeholder="Type here, or drag me by the dots…" rows={2} />
+                  </Movable>
+                )}
+                {target === 'cards' && (
+                  <div className="demo-cards">
+                    {cardRefs.map((ref, index) => (
+                      <Movable key={`${index}-${resets}-${mode}-${previewWidth}`} ref={ref} label={`card ${index + 1}`} className="demo-card">
+                        <strong>{['Square', 'Rounded', 'Pill'][index]}</strong><span>Drag me</span>
+                      </Movable>
+                    ))}
+                  </div>
+                )}
+                {(activeEffects.length === 0 || motion === 'off') && (
+                  <div className="preview-note preview-note--center" data-light={backdrop === 'light' || backdrop === 'desert'}>
+                    <p>{motion === 'off' ? 'Rendering is turned off' : 'Clear skies'}</p>
+                    <span>{motion === 'off' ? 'Change Motion in the Canvas tab to show the effects.' : 'Turn on an effect, or pick an example.'}</span>
+                  </div>
+                )}
+                {motion === 'auto' && prefersStill && (
+                  <div className="still-notice">
+                    Your device asks for reduced motion, so the scene is still.
+                    <button type="button" onClick={() => setMotion('animated')}>Animate anyway</button>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="preview-footer">
-              <div className="scene-summary"><strong>{sceneTitle}</strong><span>{activeEffects.length} active {activeEffects.length === 1 ? 'effect' : 'effects'}</span></div>
-              <span className="motion-status" data-paused={paused || reducedMotion === 'static' || reducedMotion === 'off'}><span aria-hidden="true" />{motionLabel}</span>
-              <span className="quality-label">{quality} quality</span>
+              <div className="scene-summary"><strong>{title}</strong><span>{activeEffects.map((effect) => effect.label).join(', ') || 'No effects'}</span></div>
+              <span className="motion-status" data-paused={status !== 'Animated'}><span aria-hidden="true" />{status}</span>
+              <span className="size-label">{stageSize} px</span>
             </div>
           </section>
 
-          <aside className="inspector" id="inspector" aria-label="Scene inspector" onChangeCapture={() => setActivePreset('')}>
-            <div className="inspector-heading"><h2>Inspector</h2><span>Parameters</span></div>
-            <div className="inspector-tabs" role="tablist" aria-label="Inspector sections" onKeyDown={(e) => {
-              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+          {fullscreen && (
+            <div className="fullscreen-bar" role="toolbar" aria-label="Fullscreen controls">
+              {exampleSelect}
+              {pauseButton}
+              {resetButton}
+              <button type="button" className="button" aria-expanded={drawerOpen} aria-controls="inspector" onClick={() => setDrawerOpen((open) => !open)}><Icon name="controls" size={16} />Controls</button>
+              <button type="button" className="button button--primary" onClick={() => setFullscreen(false)}><Icon name="close" size={16} />Exit</button>
+            </div>
+          )}
+
+          <aside className="inspector" id="inspector" aria-label="Scene controls" hidden={fullscreen && !drawerOpen}>
+            <div className="inspector-tabs" role="tablist" aria-label="Controls" onKeyDown={(e) => {
+              const index = tabs.findIndex(([id]) => id === tab);
+              const next = { ArrowLeft: (index + 2) % 3, ArrowRight: (index + 1) % 3, Home: 0, End: 2 }[e.key];
+              if (next === undefined) return;
               e.preventDefault();
-              const next = e.key === 'Home' ? 'effects' : e.key === 'End' ? 'scene' : inspectorTab === 'effects' ? 'scene' : 'effects';
-              setInspectorTab(next);
-              document.getElementById(`inspector-tab-${next}`)?.focus();
+              setTab(tabs[next]![0]);
+              document.getElementById(`tab-${tabs[next]![0]}`)?.focus();
             }}>
-              {(['effects', 'scene'] as const).map((tab) => (
-                <button type="button" key={tab} role="tab" id={`inspector-tab-${tab}`} aria-controls={`inspector-panel-${tab}`} aria-selected={inspectorTab === tab} tabIndex={inspectorTab === tab ? 0 : -1} onClick={() => setInspectorTab(tab)}>
-                  {tab === 'effects' ? 'Effects' : 'Scene'}{tab === 'effects' && <span className="tab-count">{effectList.length}</span>}
-                </button>
+              {tabs.map(([id, label]) => (
+                <button type="button" key={id} role="tab" id={`tab-${id}`} aria-controls="tab-panel" aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>
               ))}
             </div>
-            <div className="inspector-body" role="tabpanel" id={`inspector-panel-${inspectorTab}`} aria-labelledby={`inspector-tab-${inspectorTab}`} key={inspectorTab}>
-              {inspectorTab === 'effects' ? (
+
+            <div className="inspector-body" role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`} key={tab}>
+              {tab === 'effects' && (
                 <>
-                  <div className="effect-list" role="group" aria-label="Available effects">
-                    {effectList.map((effect) => (
-                      <div className={`effect-row${selectedEffect === effect.id ? ' is-selected' : ''}`} key={effect.id}>
-                        <button type="button" className="effect-select" aria-pressed={selectedEffect === effect.id} onClick={() => setSelectedEffect(effect.id)}><Icon name={effect.id} /><span>{effect.label}</span></button>
-                        <Toggle label={`Enable ${effect.label}`} checked={effect.enabled} onChange={effect.toggle} compact />
-                      </div>
+                  <div className="effect-picker" role="group" aria-label="Effect to adjust">
+                    {EFFECTS.map((effect) => (
+                      <button type="button" key={effect.id} aria-pressed={selected === effect.id} data-on={enabled[effect.id]} onClick={() => setSelected(effect.id)}>
+                        <Icon name={effect.id} size={20} /><span>{effect.label}</span>
+                        <span className="sr-only">{enabled[effect.id] ? ', on' : ', off'}</span>
+                      </button>
                     ))}
                   </div>
-                  <section className="effect-controls" aria-labelledby="effect-controls-heading">
-                    <div className="effect-heading"><h2 id="effect-controls-heading">{selected.label}</h2><p>{selected.description}</p></div>
-                    {!selected.enabled && <p className="control-note">This effect is off. You can adjust its settings before enabling it.</p>}
+                  <section className="effect-controls" aria-labelledby="effect-heading">
+                    <div className="effect-heading">
+                      <div><h2 id="effect-heading">{selectedEffect.label}</h2><p>{selectedEffect.description}</p></div>
+                      <Toggle label={`Show ${selectedEffect.label}`} checked={enabled[selected]} onChange={(on) => toggleEffect(selected, on)} compact />
+                    </div>
+                    {!enabled[selected] && (
+                      <p className="control-note">{selectedEffect.label} is off. <button type="button" onClick={() => toggleEffect(selected, true)}>Turn it on</button></p>
+                    )}
 
-                    {selectedEffect === 'snow' && (
+                    {selected === 'snow' && (
                       <>
-                        <Section title="Amount & motion">
-                          <Slider label="Intensity" value={snowIntensity} min={0} max={1} step={0.02} format={pct} onChange={setSnowIntensity} />
-                          <Slider label="Speed" value={snowSpeed} min={0} max={2.5} step={0.05} format={x2} onChange={setSnowSpeed} />
+                        <Section title="Landing on elements">
+                          <Toggle label="Settle and pile up" checked={settles} onChange={edit(setSettles)} />
+                          {settles && target === 'none' && <p className="control-note">There is nothing to land on. <button type="button" onClick={() => edit(setTarget)('chat')}>Add a chat box</button></p>}
+                          {settles && <Slider label="Deepest pile" value={snow.settleDepth ?? 14} min={2} max={40} step={1} format={pixels} onChange={(settleDepth) => set('snow', { settleDepth })} />}
                         </Section>
-                        <Section title="Appearance">
-                          <label className="control"><span className="control-label">Sprite</span><select value={snowSprite} onChange={(e) => handleSpriteChange(e.target.value as SpriteChoice)}>
-                            <option value="none">White flakes · built-in</option><option value="watercolor">Dendrite · PNG</option><option value="watercolor2">Teal dendrite · PNG</option><option value="crystal">Crystal · SVG</option>
-                          </select></label>
+                        <Section title="Amount and speed">
+                          <Slider label="Intensity" value={snow.intensity ?? 0.5} min={0} max={1} step={0.01} format={pct} onChange={(intensity) => set('snow', { intensity })} />
+                          <Slider label="Speed" value={snow.speed ?? 1} min={0} max={2.5} step={0.05} format={times} onChange={(speed) => set('snow', { speed })} />
+                        </Section>
+                        <Section title="Look">
+                          <Select label="Flake" value={snow.sprite ?? ''} options={SPRITES} onChange={(sprite) => set('snow', { sprite: sprite || undefined, minSize: undefined, maxSize: undefined })} />
+                          {!snow.sprite && <ColorControl label="Color" value={snow.color ?? 'rgba(255, 255, 255, 0.85)'} onChange={(color) => set('snow', { color })} />}
                           <div className="control-grid">
-                            <Slider label="Min size" value={snowMinSize} min={0.5} max={30} step={0.5} format={pixels} onChange={setSnowMinSize} />
-                            <Slider label="Max size" value={snowMaxSize} min={1} max={40} step={0.5} format={pixels} onChange={setSnowMaxSize} />
+                            <Slider label="Min size" value={snow.minSize ?? (snow.sprite ? 6 : 1.5)} min={0.5} max={30} step={0.5} format={pixels} onChange={(minSize) => set('snow', { minSize })} />
+                            <Slider label="Max size" value={snow.maxSize ?? (snow.sprite ? 18 : 4)} min={1} max={40} step={0.5} format={pixels} onChange={(maxSize) => set('snow', { maxSize })} />
                           </div>
                         </Section>
                         <Section title="Movement">
-                          <Toggle label="Wobble" checked={snowWobble} onChange={setSnowWobble} />
-                          <Toggle label="Rotation" checked={snowRotation} onChange={setSnowRotation} />
-                          {snowRotation && <Slider label="Rotation speed" value={snowRotationSpeed} min={0} max={3} step={0.1} format={x2} onChange={setSnowRotationSpeed} />}
-                        </Section>
-                        <Section title="Settling">
-                          <Toggle label="Settle on chat box" checked={snowSettles} onChange={setSnowSettles} />
-                          {snowSettles && <Slider label="Max depth" value={snowSettleDepth} min={2} max={40} step={1} format={pixels} onChange={setSnowSettleDepth} />}
+                          <Toggle label="Sway from side to side" checked={snow.wobble ?? true} onChange={(wobble) => set('snow', { wobble })} />
+                          {snow.sprite ? (
+                            <>
+                              <Toggle label="Spin" checked={snow.rotation ?? snow.wobble ?? true} onChange={(rotation) => set('snow', { rotation })} />
+                              <Slider label="Spin speed" value={snow.rotationSpeed ?? 1} min={0} max={3} step={0.1} format={times} onChange={(rotationSpeed) => set('snow', { rotationSpeed })} />
+                            </>
+                          ) : <p className="control-note">Choose crystal or dendrite flakes to adjust their spin.</p>}
                         </Section>
                       </>
                     )}
-                    {selectedEffect === 'rain' && (
+
+                    {selected === 'rain' && (
                       <>
-                        <Section title="Rainfall">
-                          <Slider label="Intensity" value={rainIntensity} min={0} max={1} step={0.02} format={pct} onChange={setRainIntensity} />
-                          <Slider label="Speed" value={rainSpeed} min={0} max={2.5} step={0.05} format={x2} onChange={setRainSpeed} />
-                          <Slider label="Angle" value={rainAngle} min={-45} max={45} step={1} format={deg} onChange={setRainAngle} />
+                        <Section title="Landing on elements">
+                          <Toggle label="Splash and run off" checked={collides} onChange={edit(setCollides)} />
+                          {collides && target === 'none' && <p className="control-note">There is nothing to land on. <button type="button" onClick={() => edit(setTarget)('chat')}>Add a chat box</button></p>}
+                          <Toggle label="Splash on the ground" checked={rain.splashes ?? false} onChange={(splashes) => set('rain', { splashes })} />
                         </Section>
-                        <Section title="Drops">
+                        <Section title="Amount and speed">
+                          <Slider label="Intensity" value={rain.intensity ?? 0.7} min={0} max={1} step={0.01} format={pct} onChange={(intensity) => set('rain', { intensity })} />
+                          <Slider label="Speed" value={rain.speed ?? 1} min={0} max={2.5} step={0.05} format={times} onChange={(speed) => set('rain', { speed })} />
+                          <Slider label="Angle" value={rain.angle ?? 10} min={-45} max={45} step={1} format={deg} onChange={(angle) => set('rain', { angle })} />
+                        </Section>
+                        <Section title="Look">
+                          <ColorControl label="Color" value={rain.color ?? 'rgba(190, 215, 245, 0.8)'} onChange={(color) => set('rain', { color })} />
                           <div className="control-grid">
-                            <Slider label="Drop length" value={rainDropLength} min={0.2} max={3} step={0.1} format={x2} onChange={setRainDropLength} />
-                            <Slider label="Drop thickness" value={rainDropThickness} min={0.4} max={3} step={0.1} format={x2} onChange={setRainDropThickness} />
+                            <Slider label="Length" value={rain.dropLength ?? 1} min={0.2} max={3} step={0.1} format={times} onChange={(dropLength) => set('rain', { dropLength })} />
+                            <Slider label="Thickness" value={rain.dropThickness ?? 1} min={0.4} max={3} step={0.1} format={times} onChange={(dropThickness) => set('rain', { dropThickness })} />
                           </div>
-                          <Toggle label="Ground splashes" checked={rainSplashes} onChange={setRainSplashes} />
-                          <Toggle label="Collide with chat box" checked={rainCollides} onChange={setRainCollides} />
                         </Section>
                       </>
                     )}
-                    {selectedEffect === 'fog' && (
+
+                    {selected === 'fog' && (
                       <Section title="Atmosphere">
-                        <Slider label="Density" value={fogDensity} min={0} max={1} step={0.02} format={pct} onChange={setFogDensity} />
-                        <Slider label="Speed" value={fogSpeed} min={0} max={2.5} step={0.05} format={x2} onChange={setFogSpeed} />
-                        <Slider label="Layers" value={fogLayers} min={1} max={6} step={1} onChange={setFogLayers} />
+                        <Slider label="Density" value={fog.density ?? 0.4} min={0} max={1} step={0.01} format={pct} onChange={(density) => set('fog', { density })} />
+                        <Slider label="Speed" value={fog.speed ?? 1} min={0} max={2.5} step={0.05} format={times} onChange={(speed) => set('fog', { speed })} />
+                        <Slider label="Fog layers" value={fog.layers ?? 3} min={1} max={6} step={1} onChange={(layers) => set('fog', { layers })} />
+                        <ColorControl label="Color" value={fog.color ?? 'rgba(220, 225, 235, 0.35)'} onChange={(color) => set('fog', { color })} />
                       </Section>
                     )}
-                    {selectedEffect === 'lightning' && (
+
+                    {selected === 'lightning' && (
                       <>
                         <Section title="Timing">
-                          <label className="control"><span className="control-label">Frequency</span><select value={typeof lightningFrequency === 'string' ? lightningFrequency : 'custom'} onChange={(e) => {
-                            const value = e.target.value;
-                            if (value === 'rare' || value === 'occasional' || value === 'frequent') setLightningFrequency(value);
-                          }}><option value="rare">Rare · ~12 seconds</option><option value="occasional">Occasional · ~6 seconds</option><option value="frequent">Frequent · ~3 seconds</option></select></label>
+                          <Select
+                            label="How often"
+                            value={typeof frequency === 'number' ? 'custom' : frequency}
+                            options={[['rare', 'Rare · about every 12 s'], ['occasional', 'Occasional · about every 6 s'], ['frequent', 'Frequent · about every 3 s'], ['custom', 'Custom strikes per minute']] as const}
+                            onChange={(value) => set('lightning', { frequency: value === 'custom' ? 15 : value })}
+                          />
+                          {typeof frequency === 'number' && <Slider label="Strikes per minute" value={frequency} min={2} max={30} step={1} onChange={(value) => set('lightning', { frequency: value })} />}
                         </Section>
-                        <Section title="Appearance">
-                          <Slider label="Brightness" value={lightningBrightness} min={0.2} max={2} step={0.1} format={x1} onChange={setLightningBrightness} />
-                          <label className="control"><span className="control-label">Bolt color</span><select value={lightningColor} onChange={(e) => setLightningColor(e.target.value)}>
-                            <option value="rgba(230, 240, 255, 0.95)">Electric blue</option><option value="rgba(255, 255, 255, 0.95)">Pure white</option><option value="rgba(255, 230, 140, 0.95)">Golden</option><option value="rgba(216, 180, 254, 0.95)">Purple</option>
-                          </select></label>
-                          <Toggle label="Screen-wide flash (opt-in)" checked={lightningFlash} onChange={setLightningFlash} />
-                          <p className="control-note">Flashes respect your motion preference.</p>
+                        <Section title="Look">
+                          <Slider label="Brightness" value={lightning.brightness ?? 1} min={0} max={2} step={0.1} format={times} onChange={(brightness) => set('lightning', { brightness })} />
+                          <ColorControl label="Bolt color" value={lightning.color ?? 'rgba(230, 240, 255, 0.95)'} onChange={(color) => set('lightning', { color })} />
+                        </Section>
+                        <Section title="Screen flash">
+                          <Toggle label="Light up the whole scene" checked={lightning.flash ?? false} onChange={(flash) => set('lightning', { flash })} />
+                          {lightning.flash && <Slider label="Flash strength" value={lightning.flashIntensity ?? 0.3} min={0} max={1} step={0.05} format={pct} onChange={(flashIntensity) => set('lightning', { flashIntensity })} />}
+                          <p className="control-note">Off by default for photosensitive viewers, at most one flash every 2 seconds, and never with reduced motion.</p>
                         </Section>
                       </>
                     )}
-                    {selectedEffect === 'heat' && (
+
+                    {selected === 'heat' && (
                       <>
-                        <Section title="Thermal distortion">
-                          <Slider label="Intensity" value={heatIntensity} min={0} max={1} step={0.02} format={pct} onChange={setHeatIntensity} />
-                          <Slider label="Speed" value={heatSpeed} min={0} max={3} step={0.1} format={x1} onChange={setHeatSpeed} />
-                          <Slider label="Ground horizon" value={heatHorizon} min={0.1} max={0.9} step={0.01} format={pct} onChange={setHeatHorizon} />
+                        {backdrop !== 'desert' && <p className="control-note">Heat bends an image, so this backdrop shows only a light haze. <button type="button" onClick={() => edit(setBackdrop)('desert')}>Use the desert road</button></p>}
+                        <Section title="Distortion">
+                          <Slider label="Intensity" value={heat.intensity ?? 0.5} min={0} max={1} step={0.01} format={pct} onChange={(intensity) => set('heat', { intensity })} />
+                          <Slider label="Speed" value={heat.speed ?? 1} min={0} max={3} step={0.1} format={times} onChange={(speed) => set('heat', { speed })} />
+                          <Slider label="Horizon height" value={heat.horizon ?? 0.55} min={0.1} max={0.9} step={0.01} format={pct} onChange={(horizon) => set('heat', { horizon })} />
                         </Section>
-                        <Section title="Features">
-                          <Toggle label="Horizon mirage" checked={heatMirage} onChange={setHeatMirage} />
-                          <Toggle label="Hot-air refraction" checked={heatShimmer} onChange={setHeatShimmer} />
-                          <Toggle label="Fine air turbulence" checked={heatWisps} onChange={setHeatWisps} />
+                        <Section title="Layers of heat">
+                          <Toggle label="Mirage at the horizon" checked={heat.mirage ?? true} onChange={(mirage) => set('heat', { mirage })} />
+                          <Toggle label="Rising shimmer" checked={heat.shimmer ?? true} onChange={(shimmer) => set('heat', { shimmer })} />
+                          <Toggle label="Fine turbulence" checked={heat.wisps ?? true} onChange={(wisps) => set('heat', { wisps })} />
+                          <ColorControl label="Haze color" value={heat.color ?? 'rgba(255, 225, 180, 0.08)'} onChange={(color) => set('heat', { color })} />
                         </Section>
-                        <p className="control-note">{bgTheme === 'desert' ? 'The desert image is sampled for refraction. Match the horizon to the ground plane.' : 'Refraction needs an image. Choose Desert road in the backdrop menu; other backdrops show haze only.'}</p>
                       </>
                     )}
+
                     <Section title="Draw order">
-                      <label className="control"><span className="control-label">Layer</span><select value={layers[selectedEffect]} onChange={(e) => setLayers((prev) => ({ ...prev, [selectedEffect]: Number(e.target.value) }))}>
-                        {LAYER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                      </select></label>
-                      <p className="control-note">Lower layers draw first, behind higher ones. Equal layers draw in mount order.</p>
+                      <Select
+                        label="Layer"
+                        value={settings[selected].layer ?? DEFAULT_LAYERS[selected]}
+                        options={[[-1, 'Back · -1'], [0, 'Background · 0'], [100, 'Midground · 100'], [200, 'Foreground · 200'], [300, 'Front · 300']]}
+                        onChange={(layer) => set(selected, { layer })}
+                      />
                     </Section>
                   </section>
                 </>
-              ) : (
-                <div className="scene-controls">
-                  <p className="scene-controls-intro">Global settings for this canvas and every active effect.</p>
-                  <Section title="Rendering">
-                    <label className="control"><span className="control-label">Quality</span><select value={quality} onChange={(e) => setQuality(e.target.value as Quality)}>
-                      <option value="low">Low · 150 particles / effect</option><option value="medium">Medium · 300 particles / effect</option><option value="high">High · 600 particles / effect</option>
-                    </select></label>
-                    <label className="control"><span className="control-label">Max DPR</span><select value={maxDpr} onChange={(e) => setMaxDpr(Number(e.target.value))}>
-                      <option value={1}>1× · lowest cost</option><option value={1.5}>1.5×</option><option value={2}>2× · default, sharpest</option>
-                    </select></label>
-                    <p className="control-note">The effective ratio is the lowest of the device ratio, this cap, and the quality cap (Low caps at 1×, Medium and High at 2×).</p>
-                    <label className="control"><span className="control-label">Motion</span><select value={reducedMotion} onChange={(e) => setReducedMotion(e.target.value as ReducedMotionProp)}>
-                      <option value="auto">Auto · follow device preference</option><option value="animated">Animated</option><option value="static">Static</option><option value="off">Off</option>
-                    </select></label>
-                  </Section>
+              )}
+
+              {tab === 'canvas' && (
+                <div className="tab-content">
                   <Section title="Wind">
-                    <Slider label="Horizontal (x)" value={windX} min={-2} max={2} step={0.05} format={fixed2} onChange={setWindX} />
-                    <Slider label="Vertical (y)" value={windY} min={-1} max={1} step={0.05} format={fixed2} onChange={setWindY} />
+                    <Slider label="Left to right" value={wind.x} min={-2} max={2} step={0.05} format={fixed2} onChange={(x) => edit(setWind)({ ...wind, x })} />
+                    <Slider label="Up and down" value={wind.y} min={-1} max={1} step={0.05} format={fixed2} onChange={(y) => edit(setWind)({ ...wind, y })} />
                   </Section>
-                  <Section title="Transitions"><Slider label="Fade duration" value={transitionDuration} min={0} max={2000} step={100} format={(value) => `${value} ms`} onChange={setTransitionDuration} /></Section>
+                  <Section title="Changing scenes">
+                    <Slider label="Fade time" value={fade} min={0} max={3000} step={100} format={(value) => `${value} ms`} onChange={setFade} />
+                    <p className="control-note">Pick another example to see one scene fade into the next.</p>
+                  </Section>
+                  <Section title="Size">
+                    <Select label="Preview width" value={previewWidth} options={[['fill', 'Fill the space'], ['tablet', 'Tablet · 600 px'], ['phone', 'Phone · 340 px']] as const} onChange={setPreviewWidth} />
+                    <p className="control-note">Rain and snow draw fewer particles on a small canvas and more on a large one. Try Phone, then Fullscreen.</p>
+                  </Section>
+                  <Section title="Performance">
+                    <Select label="Quality" value={quality} options={[['low', 'Low · fewest particles'], ['medium', 'Medium · default'], ['high', 'High · most particles']] as const} onChange={setQuality} />
+                    <Select label="Sharpness limit (DPR)" value={maxDpr} options={[[1, '1× · fastest'], [1.5, '1.5×'], [2, '2× · default']]} onChange={setMaxDpr} />
+                  </Section>
+                  <Section title="Motion">
+                    <Select label="Reduced motion" value={motion} options={[['auto', 'Auto · follow the device'], ['animated', 'Always animate'], ['static', 'Still picture'], ['off', 'Off']] as const} onChange={setMotion} />
+                  </Section>
+                  <Section title="Repeatable scenes">
+                    <label className="control"><span className="control-label">Seed</span><input type="text" value={seed} placeholder="Random" onChange={(e) => setSeed(e.target.value)} /></label>
+                    <p className="control-note">The same seed gives the same starting particles. Changing it restarts the scene.</p>
+                  </Section>
+                </div>
+              )}
+
+              {tab === 'code' && (
+                <div className="tab-content">
+                  <div className="code-heading">
+                    <p>Code for the scene you see now. Refs go on your own elements.</p>
+                    <button type="button" className="button" aria-live="polite" onClick={copyCode}>{copyLabel}</button>
+                  </div>
+                  <pre className="code" tabIndex={0}><code>{code}</code></pre>
                 </div>
               )}
             </div>
           </aside>
         </div>
       </main>
-      <footer className="site-footer"><span>{effectList.length} effects available. One 2D canvas.</span><span>Open source · <a href="https://github.com/allwin-antony/react-weather-effects/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT license</a></span></footer>
+      <footer className="site-footer"><span>Five effects. One 2D canvas.</span><span>Open source · <a href="https://github.com/allwin-antony/react-weather-effects/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT license</a></span></footer>
     </div>
   );
 }
