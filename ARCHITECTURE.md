@@ -487,7 +487,7 @@ export function resetParticle(
 
 ### Adaptive Render Budget
 
-Each `WeatherCanvas` owns a resolved budget. `maxParticles` is the maximum **active particle count per effect instance**, shared by that instance's draw registrations. Two Rain instances can each use the cap; this is not a whole-scene particle limit. Fog uses quality-appropriate cached texture sizes and a bounded layer count rather than allocating hundreds of textures.
+Each `WeatherCanvas` owns a resolved budget. `maxParticles` is the maximum **active particle count per effect instance** at a 1440×900 canvas; `FrameState.budget` carries the limit scaled to the current canvas size (`scaleParticleLimit`), while `getBudget()` returns it unscaled. It is shared by that instance's draw registrations. Two Rain instances can each use the cap; this is not a whole-scene particle limit. Fog uses quality-appropriate cached texture sizes and a bounded layer count rather than allocating hundreds of textures.
 
 ```ts
 export type Quality = 'low' | 'medium' | 'high';

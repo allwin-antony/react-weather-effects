@@ -8,6 +8,9 @@ import {
   TickerCtx,
 } from '@react-weather-effects/core';
 import { useLayeredDraw } from './useLayeredDraw';
+import { collide, createRunoff, drawRunoff, isInsideTarget, type Runoff, trackRunoff, updateRunoff } from './runoff';
+import type { SettleTarget } from './settle';
+import { useTargets } from './useTargets';
 import { createParticleTransition, updateParticleTransition } from './transition';
 
 export interface RainProps {
@@ -41,6 +44,11 @@ export interface RainProps {
    * Defaults to LAYER.MIDGROUND (100).
    */
   layer?: number;
+  /**
+   * Ref, or refs, to elements that rain hits instead of falling through, such as a chat box.
+   * Drops splash on impact, then the water runs along the element's outline and drips off the bottom.
+   */
+  collideWith?: SettleTarget | readonly SettleTarget[];
 }
 
 interface RainSettings {
@@ -108,6 +116,7 @@ function updatePool(
   splashPool: Float32Array,
   maxSplashes: number,
   splashState: { head: number; active: boolean },
+  runoff: Runoff,
 ): void {
   const dt = state.dt;
   const width = state.width;
@@ -148,7 +157,14 @@ function updatePool(
     x += vx * dt;
     y += vy * dt;
 
-    if (settings.splashes && prevY < height && y >= height && visibility[i] > 0.05) {
+    // A drop that hit an element falls on unseen, so the rain elsewhere keeps its density.
+    if (pool[base + 4] > 0 && visibility[i] > 0.05 && runoff.visible.length > 0) {
+      const volume = (0.8 + depth * 1.8) * settings.dropThickness * visibility[i];
+      const splash = (0.6 + depth * 0.5) * Math.sqrt(Math.max(0.4, Math.min(3, settings.dropThickness)));
+      if (collide(runoff, pool[base], prevY, vx * dt, vy * dt, volume, splash, state)) pool[base + 4] = 0;
+    }
+
+    if (settings.splashes && pool[base + 4] > 0 && prevY < height && y >= height && visibility[i] > 0.05) {
       const elapsed = (y - height) / vy;
       const impactX = x - vx * elapsed;
       if (impactX >= 0 && impactX <= width) {
@@ -193,6 +209,7 @@ function drawPool(
   visibility: Float32Array,
   splashPool: Float32Array,
   maxSplashes: number,
+  runoff: Runoff,
 ): void {
   if (count === 0 && (!settings.splashes || maxSplashes === 0)) return;
 
@@ -206,10 +223,12 @@ function drawPool(
       const base = i * PARTICLE_STRIDE;
       const x = pool[base];
       const y = pool[base + 1];
+      if (pool[base + 4] === 0) continue;
       const vx = pool[base + 2];
       const vy = pool[base + 3];
       const depth = pool[base + 6];
       const trailFactor = (0.012 + depth * 0.025) * settings.dropLength;
+      if (isInsideTarget(runoff, x, y) || isInsideTarget(runoff, x - vx * trailFactor, y - vy * trailFactor)) continue;
       const fade = Math.max(0, Math.min(1, (y + 25) / 45, (state.height + 35 - y) / 80));
 
       // Short tapered segments approximate a fading trail without per-frame gradients.
@@ -286,6 +305,7 @@ export function Rain({
   splashes,
   splash,
   layer = LAYER.MIDGROUND,
+  collideWith,
 }: RainProps) {
   const ticker = useContext(TickerCtx);
 
@@ -334,6 +354,8 @@ export function Rain({
     effectiveSplashes,
   ]);
 
+  const targetsRef = useTargets(ticker, collideWith);
+
   useEffect(() => {
     const capacity = ticker.getBudget().maxParticles;
     let pool = createParticlePool(capacity);
@@ -346,6 +368,7 @@ export function Rain({
     const maxSplashes = Math.min(128, Math.max(32, Math.round(capacity * 0.5)));
     const splashPool = new Float32Array(maxSplashes * SPLASH_STRIDE);
     const splashState = { head: 0, active: false };
+    const runoff = createRunoff();
 
     drawRef.current = (state) => {
       const settings = settingsRef.current;
@@ -361,7 +384,9 @@ export function Rain({
         initializedCount = count;
       }
 
+      trackRunoff(runoff, targetsRef.current, state);
       if (state.dt > 0) {
+        updateRunoff(runoff, state);
         updatePool(
           pool,
           count,
@@ -371,9 +396,11 @@ export function Rain({
           splashPool,
           maxSplashes,
           splashState,
+          runoff,
         );
       }
-      drawPool(pool, count, state, settings, particles.visibility, splashPool, maxSplashes);
+      drawPool(pool, count, state, settings, particles.visibility, splashPool, maxSplashes, runoff);
+      drawRunoff(runoff, state, settings.color, count > 0);
     };
 
     return () => {

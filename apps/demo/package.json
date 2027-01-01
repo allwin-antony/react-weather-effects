@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "prebuild": "pnpm -w build",
+    "predev": "pnpm -w build",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"

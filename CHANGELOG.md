@@ -2,6 +2,21 @@
 
 All notable changes to `react-weather-effects` are documented here. Earlier releases are described in the git history and GitHub Releases.
 
+## Unreleased
+
+### Added
+
+- `settleOn` and `settleDepth` props on `Snow`. Falling snow lands on the top edge of the referenced elements, such as a chat box, and piles up. Without `settleOn`, `Snow` behaves as before.
+- `collideWith` prop on `Rain`. Rain splashes off the referenced elements, runs around their edges, and drips from the bottom, without piling up. Without `collideWith`, `Rain` behaves as before.
+- Demo playground: rebuilt around a list of ready-made examples. Every effect option can be changed, snow and rain land on a chat box or cards you can drag, scenes fade through `Weather`, and the matching code can be copied. Opens with the default white flakes.
+- `Weather` component: renders a complete scene from a preset name or a custom scene object, and fades between scenes when `preset` changes.
+- The package is marked `'use client'`, so its components can be rendered directly from Next.js App Router server components.
+
+### Changed
+
+- Rain and snow particle counts follow the canvas size. Scenes are unchanged at 1440×900, sparser on smaller canvases, and up to 1.5 times denser on larger ones. Adjust `intensity` to compensate.
+- With `transitionDuration` set, particle counts that change because the canvas resized also fade.
+
 ## 0.4.0 — 2026-11-27
 
 ### Added

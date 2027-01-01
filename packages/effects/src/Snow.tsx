@@ -8,6 +8,16 @@ import {
   TickerCtx,
 } from '@react-weather-effects/core';
 import { useLayeredDraw } from './useLayeredDraw';
+import {
+  createSnowDrifts,
+  drawSnowDrifts,
+  landSnowflake,
+  meltSnowDrifts,
+  type SettleTarget,
+  type SnowDrifts,
+  trackSnowDrifts,
+} from './settle';
+import { useTargets } from './useTargets';
 import { createParticleTransition, updateParticleTransition } from './transition';
 
 export interface SnowProps {
@@ -47,6 +57,13 @@ export interface SnowProps {
    * Defaults to LAYER.MIDGROUND (100).
    */
   layer?: number;
+  /**
+   * Ref, or refs, to elements that catch falling snow on their top edge, such as a chat box.
+   * Snow follows an element as it moves, resizes, or scrolls, and melts when `intensity` is 0.
+   */
+  settleOn?: SettleTarget | readonly SettleTarget[];
+  /** Deepest the settled snow can get, in CSS pixels. Defaults to 14. */
+  settleDepth?: number;
 }
 
 interface SnowSettings {
@@ -59,13 +76,21 @@ interface SnowSettings {
   wobble: boolean;
   rotation: boolean;
   rotationSpeed: number;
+  settleDepth: number;
 }
+
+/** Stored as the fall speed of a flake that has landed and is fading into the settled snow. */
+const LANDED = -1;
 
 interface SnowSprite {
   image: HTMLImageElement;
   texture: HTMLCanvasElement;
   aspect: number;
   requestedSize: number;
+}
+
+function getFlakeRadius(settings: SnowSettings, depth: number): number {
+  return Math.max(0, settings.minSize + depth * (settings.maxSize - settings.minSize));
 }
 
 function getSnowSpriteSize(settings: SnowSettings, dpr: number): number {
@@ -174,6 +199,8 @@ function updateSnow(
   count: number,
   state: FrameState,
   settings: SnowSettings,
+  drifts: SnowDrifts,
+  visibility: Float32Array,
 ): void {
   const dt = state.dt;
   const width = state.width;
@@ -189,6 +216,12 @@ function updateSnow(
     let phase = pool[base + 5];
     const baseVy = pool[base + 3];
     const depth = pool[base + 6];
+
+    if (baseVy === LANDED) {
+      pool[base + 4] -= dt * 1.5;
+      if (pool[base + 4] <= 0) seedSnowflake(pool, i, state, false);
+      continue;
+    }
 
     if (settings.wobble) {
       phase += dt * (0.65 + depth * 1.4) * settings.speed;
@@ -214,6 +247,14 @@ function updateSnow(
     // Preserve horizontal coverage without restarting flakes at the top.
     if (x > width + 50 || x < -50) {
       x = ((x + 50) % wrapWidth + wrapWidth) % wrapWidth - 50;
+    }
+
+    const landedY = visibility[i] > 0
+      ? landSnowflake(drifts, x, pool[base + 1], y, getFlakeRadius(settings, depth), visibility[i])
+      : null;
+    if (landedY !== null) {
+      y = landedY;
+      pool[base + 3] = LANDED;
     }
 
     if (y > height + 30) {
@@ -247,7 +288,7 @@ function drawSnow(
     const x = pool[base];
     const y = pool[base + 1];
     const depth = pool[base + 6];
-    const r = Math.max(0, settings.minSize + depth * (settings.maxSize - settings.minSize));
+    const r = getFlakeRadius(settings, depth);
     if (r === 0) continue;
 
     const fade = Math.max(0, Math.min(1, (y + 20) / 45, (state.height + 20 - y) / 55));
@@ -288,6 +329,8 @@ export function Snow({
   rotation,
   rotationSpeed,
   layer = LAYER.MIDGROUND,
+  settleOn,
+  settleDepth = 14,
 }: SnowProps) {
   const ticker = useContext(TickerCtx);
 
@@ -310,6 +353,7 @@ export function Snow({
     wobble,
     rotation: effectiveRotation,
     rotationSpeed: effectiveRotationSpeed,
+    settleDepth,
   });
   const textureRef = useRef<CanvasImageSource | null>(null);
   const spriteRef = useRef<SnowSprite | null>(null);
@@ -325,6 +369,7 @@ export function Snow({
       wobble,
       rotation: effectiveRotation,
       rotationSpeed: effectiveRotationSpeed,
+      settleDepth,
     };
     ticker.invalidate();
   }, [
@@ -338,7 +383,10 @@ export function Snow({
     wobble,
     effectiveRotation,
     effectiveRotationSpeed,
+    settleDepth,
   ]);
+
+  const targetsRef = useTargets(ticker, settleOn);
 
   useEffect(() => {
     textureRef.current = createSnowTexture(color);
@@ -401,6 +449,7 @@ export function Snow({
       settingsRef.current.transitionDuration,
     );
     let initializedCount = 0;
+    let drifts = createSnowDrifts();
 
     drawRef.current = (state) => {
       const settings = settingsRef.current;
@@ -416,8 +465,17 @@ export function Snow({
         initializedCount = count;
       }
 
+      if (count > 0) {
+        trackSnowDrifts(drifts, targetsRef.current, settings.settleDepth, state);
+        if (targetCount === 0) {
+          meltSnowDrifts(drifts, (state.dt * 1000) / settings.transitionDuration);
+        }
+      } else if (drifts.visible.length > 0) {
+        drifts = createSnowDrifts();
+      }
+
       if (state.dt > 0) {
-        updateSnow(pool, count, state, settings);
+        updateSnow(pool, count, state, settings, drifts, particles.visibility);
       }
 
       const cachedSprite = spriteRef.current;
@@ -430,6 +488,7 @@ export function Snow({
         }
       }
       drawSnow(pool, count, state, settings, textureRef.current, spriteRef.current, particles.visibility);
+      drawSnowDrifts(drifts, state, settings.color);
     };
 
     return () => {

@@ -13,6 +13,7 @@ import {
   type Quality,
   type RenderBudget,
   resolveRenderBudget,
+  scaleParticleLimit,
 } from './budget';
 import { type MotionMode, type ReducedMotionProp, resolveMotion } from './motion';
 import { createSeededRandom } from './random';
@@ -210,7 +211,14 @@ export function WeatherCanvas({
       width: dimensions.width,
       height: dimensions.height,
       dpr: currentDpr,
-      budget: currentBudget,
+      budget: {
+        ...currentBudget,
+        maxParticles: scaleParticleLimit(
+          currentBudget.maxParticles,
+          dimensions.width,
+          dimensions.height,
+        ),
+      },
       wind: windRef.current,
       pointer: null,
       timestamp,
