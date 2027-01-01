@@ -483,7 +483,7 @@ export function App() {
                         </Section>
                         <Section title="Look">
                           <Slider label="Brightness" value={lightning.brightness ?? 1} min={0} max={2} step={0.1} format={times} onChange={(brightness) => set('lightning', { brightness })} />
-                          <ColorControl label="Bolt color" value={lightning.color ?? 'rgba(230, 240, 255, 0.95)'} onChange={(color) => set('lightning', { color })} />
+                          <ColorControl label="Bolt color" value={lightning.color ?? 'rgba(150, 180, 255, 0.95)'} onChange={(color) => set('lightning', { color })} />
                         </Section>
                         <Section title="Screen flash">
                           <Toggle label="Light up the whole scene" checked={lightning.flash ?? false} onChange={(flash) => set('lightning', { flash })} />
